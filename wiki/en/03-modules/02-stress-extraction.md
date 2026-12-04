@@ -81,15 +81,19 @@ Candidate cracks may be oriented at arbitrary angles relative to global axes (X,
 3. STRESS CRITERION EVALUATION: evaluate_stress_criterion
 ================================================================================
 
-The function `evaluate_stress_criterion(stt, snn, stn, ModelObject)` obtains `sigmac` from the model and calculates `sigmac / min(snn)` when `max(snn) > 0`; otherwise it returns infinity. The other components are received but are not used by this function.
+The function `evaluate_stress_criterion(stt, snn, stn, ModelObject)` obtains `sigmac` from the model and calculates `sigmac / min(snn)` when `min(snn) > 0`; otherwise it returns infinity. The other components are received but are not used by this function.
 
-Technical observation on original implementation:
-The original source code checks:
+Compression handling:
+The pointwise criterion requires `t * snn(x) >= sigmac` at every point of the path. A positive `t` can only satisfy it if the whole path is in tension, so the function checks:
 ```python
-if np.max(snn) > 0:
-    k_sc = sigmac / np.min(snn)
+if np.amin(snn) > 0:
+    k_sc = sigmac / np.amin(snn)
+else:
+    k_sc = float('inf')
 ```
-If the candidate crack path extends into a compression region, `min(snn)` is negative, yielding a non-physical negative `t_SC`. A rigorous pointwise criterion requires `min(snn) > 0` over the entire crack length. If `min(snn) <= 0`, the crack path exceeds the tension zone and pure Mode I onset cannot occur at that length.
+If `min(snn) <= 0`, the crack path exceeds the tension zone and pure Mode I onset cannot occur at that length. The factor is then `inf`, as is the coupled factor.
+
+Earlier versions checked `max(snn) > 0` before dividing by `min(snn)`. A path that started in tension and entered a compression region therefore produced a non-physical negative `t_SC`.
 
 ================================================================================
 Navigation: [Previous: Central Module](01-module-ffmcracking.md) | [Wiki Home](../index.md) | [Next: XFEM and Energy Criterion](03-xfem-method-and-energy.md)

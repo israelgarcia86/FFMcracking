@@ -37,7 +37,7 @@ Secuencia de operaciones en Abaqus CAE:
    Ejecuta `a.engineeringFeatures.XFEMCrack(name='Crack-1', crackDomain=crackDomain, crackLocation=crackLocation)`.
 
 Nota tecnica sobre modelos multi-instancia:
-En el codigo original, la asignacion de elementos para `crackDomain` toma los elementos de la ultima instancia iterada (`elements = e1`). Si un modelo esta compuesto por multiples instancias, el dominio debe construirse acumulando todas las instancias (`elements1`), aspecto clave al extender el framework a ensamblajes complejos.
+`crackDomain` acumula los elementos de todas las instancias que existian antes de anadir el alambre de la grieta (`elements1`). `regionToolset.Region` solo acepta un `MeshElementArray`, no una lista de Python, por lo que los arrays de las instancias se concatenan con `+`. Las versiones anteriores usaban solo los elementos de la ultima instancia iterada (`e1`), con lo que las demas instancias de un ensamblaje multi-instancia quedaban sin enriquecer.
 
 ================================================================================
 3. TEOREMA DE RECIPROCIDAD DE BETTI Y CALCULO DE RE
@@ -70,7 +70,7 @@ Ventajas computacionales:
 - Proporciona una precision muy alta, dependiente unicamente de la resolucion global del modelo.
 
 Sensibilidad numerica:
-Para grietas muy cortas (l << lc), la respuesta con grieta difiere muy poco de la respuesta sin grieta (U2 prox U1 y F2 prox F1). El valor de RE resulta de la resta de magnitudes casi identicas. Por ello, es recomendable que los jobs de Abaqus se resuelvan con doble precision numerica.
+Para grietas muy cortas (l << lc), la respuesta con grieta difiere muy poco de la respuesta sin grieta (U2 prox U1 y F2 prox F1). El valor de RE resulta de la resta de magnitudes casi identicas, por lo que los resultados nodales deben conservar toda la precision. Abaqus/Standard resuelve siempre en doble precision; la opcion de job `explicitPrecision` (incluido `DOUBLE_PLUS_PACK`) solo afecta a Abaqus/Explicit. Lo relevante aqui es la precision de los resultados guardados: ambos jobs fijan `nodalOutputPrecision=FULL` y `extractDespForcefromNodes` lee `U` y `RF` de `dataDouble`.
 
 ================================================================================
 4. ENERGIA DISIPADA Y FACTOR CRITICO t_EC

@@ -33,12 +33,11 @@ A continuacion se detallan las lineas prioritarias de evolucion para el framewor
 
 2.1. Nivel 1: Robustez y Refactorizacion del Nucleo
 --------------------------------------------------------------------------------
-- Invalidacion inteligente de cache:
-  Implementar la verificacion automatica de fechas de modificacion o suma de verificacion (hash) del archivo `.inp` y del nombre del paso de carga (`nameStep`). Si el archivo varia, el sistema invalidara el ODB sin grieta y regenerara el calculo base de forma transparente.
-- Normalizacion de rutas y portabilidad:
-  Sustituir concatenaciones de cadenas por `os.path.join()` y `os.path.normpath()` para compatibilidad multiplataforma transparente entre sistemas Windows y Linux.
-- Tratamiento riguroso de compresiones:
-  Comprobar de forma estricta que la tension normal minima a lo largo del segmento cumpla `min(snn) > 0` antes de proceder al cociente del criterio tensional puntual.
+- Completado: el ODB sin grieta se invalida mediante un hash del archivo `.inp` y del nombre del paso de carga, las rutas del solver se construyen con `os.path.join()`, el criterio tensional exige `min(snn) > 0` y el dominio XFEM incluye todas las instancias. Vease `test/test_ffmcracking.py`.
+- Identificacion de nodos en modelos multi-instancia:
+  `extractNodesForce`, `extractNodesDesp` y `extractDespForcefromNodes` identifican los nodos de contorno solo por su etiqueta. Las etiquetas se repiten entre instancias, por lo que el calculo de RE debe tener en cuenta tambien el nombre de la instancia antes de admitir modelos multi-instancia de principio a fin.
+- Robustez del optimizador:
+  `bayesian_optimization` ajusta los procesos gaussianos a los factores tal cual. Un factor `inf`, por ejemplo de un camino candidato que entra en compresion, deberia excluirse o acotarse antes del ajuste.
 
 2.2. Nivel 2: Criterios de Fallo en Modo Mixto
 --------------------------------------------------------------------------------

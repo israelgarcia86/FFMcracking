@@ -26,8 +26,9 @@ Diagrama de secuencia en texto:
        |
        +---> [FASE 1: Modelo Sin Grieta]
        |     |
-       |     |-- ¿Existe <job>-without.odb en outRoute?
-       |     |   NO: Importa .inp, crea FieldOutputRequest 'EC0', lanza Job '-without'
+       |     |-- ¿Existen <job>-without.odb y un <job>-without.key coincidente en outRoute?
+       |     |   NO: Borra los ficheros '-without' obsoletos, importa .inp, crea FieldOutputRequest 'EC0',
+       |     |       lanza Job '-without' y escribe el .key al terminar
        |     |   SI: Reutiliza el .odb existente (Estrategia de Cache)
        |     |
        |     |-- Abre <job>-without.odb
@@ -112,15 +113,19 @@ Uno de los aspectos mas eficientes del diseno de FFMcracking es la reutilizacion
 
 Observese la comprobacion en `src/FFMcracking.py`:
 ```python
-if jobNameEC + '-without.odb' not in os.listdir(outRoute):
-    # Genera y lanza el trabajo sin grieta
+keyWithout = uncracked_job_key(inpFileTotal, nameStep)
+if not is_uncracked_job_valid(odbPathWithout, keyPathWithout, keyWithout):
+    # Borra los ficheros '-without' obsoletos, lanza el trabajo sin grieta
+    # y escribe keyWithout en <job>-without.key cuando termina
 ```
+
+`uncracked_job_key` es un hash SHA-256 del contenido del archivo `.inp` y del nombre del paso de carga. El ODB guardado solo se reutiliza si `<job>-without.key` contiene la misma huella, de modo que un modelo o un paso modificados se recalculan automaticamente. Los ODB sin fichero `.key`, de versiones anteriores o de jobs abortados, se recalculan. Los ficheros incluidos con `*INCLUDE` no forman parte de la huella.
 
 Fundamento fisico:
 El estado tensional y los desplazamientos de la probeta sin grieta dependen exclusivamente de la geometria inicial, las condiciones de contorno y las cargas prescritas en el archivo `.inp`. Dicho estado es totalmente INDEPENDIENTE de la longitud hipotetica de grieta l que se evalue.
 
 Impacto en el rendimiento:
-En una optimización de 15 evaluaciones, el cálculo sin grieta se ejecuta si el ODB correspondiente no existe. Las evaluaciones posteriores pueden reutilizarlo. El ahorro depende del caso y del coste de cada análisis.
+En una optimización de 15 evaluaciones, el cálculo sin grieta se ejecuta como máximo una vez, salvo que ya exista un ODB válido para el mismo `.inp` y paso. Las evaluaciones posteriores lo reutilizan. El ahorro depende del caso y del coste de cada análisis.
 
 ================================================================================
 3. CONTROL DE RECURSOS Y LIMPIEZA DE FICHEROS

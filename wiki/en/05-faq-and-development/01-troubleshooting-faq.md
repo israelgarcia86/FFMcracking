@@ -17,25 +17,24 @@ If a previous simulation was interrupted abruptly (Ctrl+C, syntax error, or cras
 Solution:
 First confirm that no Abaqus job or session is using the ODB. Only if the lock is stale after an interruption, close the relevant sessions and remove the specific `.lck` file before retrying.
 
-1.2. Multiplier t_SC Returns 'inf' or Negative Values
+1.2. Multiplier t_SC Returns 'inf'
 --------------------------------------------------------------------------------
 Symptom:
-The stress criterion returns `inf` or a negative multiplier.
+The stress criterion, and therefore the coupled criterion, returns `inf`.
 
 Causes and fixes:
-- 'inf' case: Occurs when `max(snn) <= 0`. The entire crack path is under pure compression. In pure Mode I opening, no tensile stress exists to drive the crack. Check loading directions in your `.inp` file.
-- Negative case: Occurs when the candidate path starts in tension near the notch but penetrates into a compressive region. Because `evaluate_stress_criterion` divides by `min(snn)`, a negative minimum produces a negative factor. Restrict search upper bounds so the candidate crack stays within tensile zones.
+- `evaluate_stress_criterion` returns `inf` when `min(snn) <= 0`: at least one point of the candidate path is not in tension. If the whole path is in compression, no tensile stress exists to drive a Mode I crack; check the loading directions in your `.inp` file and the orientation of the path. If the path starts in tension near the notch but penetrates into a compressive region, that length cannot initiate under the pointwise criterion; restrict the search upper bound so the candidate crack stays within the tensile zone.
+- `inf` is also returned if Abaqus cannot extract the stresses along the path (`VisError`), for example when the path lies outside the model.
+- Earlier versions divided by a negative `min(snn)` in the second case and returned a negative factor.
 
-1.3. Outdated Results After Modifying .inp File
+1.3. Uncracked Model Recomputed After Modifying the .inp File
 --------------------------------------------------------------------------------
-Symptom:
-Modifying mesh, geometry, or loads in `.inp` does not alter `t_SC` or baseline results.
+Behavior:
+FFMcracking stores a SHA-256 fingerprint of the `.inp` file contents and the load step name in `<jobName>-without.key`, next to `<jobName>-without.odb` in `outRoute`. The uncracked ODB is reused only if the stored fingerprint matches. After a change to the mesh, geometry, loads or step name, the previous `-without` files are deleted and the uncracked job is solved again.
 
-Cause:
-Because of the uncracked model caching strategy, if `<jobName>-without.odb` exists in `outRoute`, FFMcracking skips the uncracked job and reads cached results.
-
-Solution:
-Whenever `.inp` or load step names change, clean or delete files in `compFiles/` to force a clean re-run.
+Notes:
+- The fingerprint is written only after the uncracked job completes, which is read from `THE ANALYSIS HAS COMPLETED SUCCESSFULLY` in the `.sta` file. An ODB without a matching `.key` file, such as one produced by an earlier version or by an aborted job, is recomputed.
+- The fingerprint covers the `.inp` file itself. Files included through `*INCLUDE` are not hashed; clean `compFiles/` after modifying them.
 
 1.4. Numerical Sensitivity in Betti RE Evaluation
 --------------------------------------------------------------------------------

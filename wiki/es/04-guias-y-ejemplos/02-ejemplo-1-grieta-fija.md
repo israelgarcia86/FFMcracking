@@ -20,7 +20,7 @@ El programa obtiene las tensiones del modelo sin grieta, calcula el criterio ten
 
 En una ejecución con Abaqus 2024, el factor impreso fue aproximadamente **3,9020**. Es un resultado de esa configuración, no un valor universal ni una validación experimental. Revise las unidades y los datos del modelo antes de interpretar el resultado.
 
-El cálculo sin grieta puede reutilizarse desde `compFiles/`. El script también elimina archivos anteriores que coincidan con el patrón del trabajo con grieta en esa carpeta. Para conservar resultados previos, utilice una copia separada de la carpeta del ejemplo dentro de `samples/`; si cambia el `.inp` o el paso de carga, utilice una salida limpia.
+El cálculo sin grieta de `compFiles/` solo se reutiliza si procede del mismo contenido del `.inp` y del mismo paso de carga; tras un cambio, el análisis sin grieta se repite automáticamente. El script también elimina archivos anteriores que coincidan con el patrón del trabajo con grieta en esa carpeta. Para conservar resultados previos, utilice una copia separada de la carpeta del ejemplo dentro de `samples/`.
 
 ## Visualización del resultado
 

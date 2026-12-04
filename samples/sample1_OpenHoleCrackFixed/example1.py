@@ -3,10 +3,10 @@
 import os
 import sys
 
-inpFilePath = os.getcwd().replace('\\', '/') + '/'
+inpFilePath = os.getcwd()
 inpFileName = 'OpenHoleLongDEF-fmesh-00.inp'
 nameStep = 'Loading'
-outRoute = inpFilePath + 'compFiles/'
+outRoute = os.path.join(inpFilePath, 'compFiles')
 sigmac = 70.0
 Gc1 = 0.4
 ##############################################################################
