@@ -71,6 +71,10 @@ Any agent operating in this repository must strictly adhere to the following rul
 4. Documentation and Comment Integrity:
    Preserve existing docstrings, mathematical explanations, and code comments unless explicitly instructed otherwise.
 
+5. Branch Confirmation Before Starting:
+   At the start of every conversation, before answering the request or modifying any file, ask the user which branch to work on and which branch to publish to.
+   Do not create or switch branches, commit, or push until the user has answered. If the user later names a different branch, follow the latest instruction.
+
 ================================================================================
 3. REPOSITORY ARCHITECTURE AND DIRECTORY LAYOUT
 ================================================================================
