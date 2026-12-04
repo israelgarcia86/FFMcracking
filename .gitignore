@@ -18,3 +18,6 @@ abaqus*.log
 # Python bytecode generated during execution
 __pycache__/
 *.py[cod]
+
+# Local TFM work plan (not versioned)
+planning/
