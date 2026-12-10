@@ -29,21 +29,5 @@
   "27": "02. Stress Extraction & Stress Criterion",
   "28": "03. XFEM Modeling & Energy Criterion",
   "29": "04. Bayesian Optimization Module",
-  "30": "📦 Descripción de Componentes",
-  "31": "01. Módulo Central: FFMcracking.py",
-  "32": "02. Extracción de Tensiones y Criterio SC",
-  "33": "03. Modelado XFEM y Criterio de Energía",
-  "34": "04. Módulo de Optimización Bayesiana",
-  "35": "📐 Mathematical Formulation of the Coupled Criterion (CC)",
-  "36": "01. Requirements & Setup",
-  "37": "03. Sample 2: Length Optimization",
-  "38": "❓ Frequently Asked Questions",
-  "39": "📐 Formulación Matemática del Criterio Acoplado (CC)",
-  "40": "01. Requisitos e Instalación",
-  "41": "03. Ejemplo 2: Optimización de Longitud de Grieta",
-  "42": "❓ Preguntas Frecuentes",
-  "43": "01. Overview and Motivation",
-  "44": "02. Sample 1: Fixed Crack",
-  "45": "01. Visión General y Motivación",
-  "46": "02. Ejemplo 1: Grieta Fija"
+  "30": "📦 Descripción de Componentes"
 }
