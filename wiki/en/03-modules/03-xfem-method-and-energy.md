@@ -65,7 +65,7 @@ Computational benefits:
 - Yields high accuracy governed only by global mesh resolution.
 
 Numerical sensitivity:
-For very short cracks (l << lc), displacements and forces between states 1 and 2 are almost identical. RE is obtained from subtracting nearly equal numbers, so the nodal results must keep full precision. Abaqus/Standard always solves in double precision; the job option `explicitPrecision` (including `DOUBLE_PLUS_PACK`) only applies to Abaqus/Explicit. What matters here is the precision of the stored results: both jobs set `nodalOutputPrecision=FULL`, and `extractDespForcefromNodes` reads `U` and `RF` from `dataDouble`.
+For very short cracks (l << lc), displacements and forces between states 1 and 2 are almost identical. RE is obtained from subtracting nearly equal numbers, so the stored nodal results must keep full precision. The job option `explicitPrecision` (including `DOUBLE_PLUS_PACK`) applies only to Abaqus/Explicit, not to Abaqus/Standard. What controls the stored precision here is `nodalOutputPrecision=FULL` in both jobs, under which Abaqus/Standard writes nodal and element field outputs (`U`, `RF`, `TF`, `NFORC1`, `NFORC2`, `S`) in double precision (history outputs remain single precision). In `extractDespForcefromNodes`, `U` and `RF` are read from `dataDouble`, while `NFORC1` and `NFORC2` are still read via `.data` (a known limitation for models with applied loads, tracked in issue #17).
 
 ================================================================================
 4. DISSIPATED ENERGY AND t_EC FACTOR

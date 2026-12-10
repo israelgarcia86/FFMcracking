@@ -158,7 +158,7 @@ FFMcracking/
 6. CRITICAL TRAPS AND DEFECTS IDENTIFIED IN CODEBASE
 ================================================================================
 
-The following defects and numerical sensitivities have been identified (refer to thesis and technical analysis). Items 1, 2, 4 and 5 were fixed on the `visualizacion` branch and are covered by `test/test_ffmcracking.py`; keep the current behavior when editing that code.
+The following defects and numerical sensitivities have been identified (refer to thesis and technical analysis). Items 1, 2, 4 and 5 are fixed and covered by `test/test_ffmcracking.py`; keep the current behavior when editing that code.
 
 1. Compression Handling in `evaluate_stress_criterion` (fixed):
    The pointwise criterion requires `min(snn) > 0` throughout the initiation zone. The function returns `sigmac / min(snn)` only in that case and `inf` otherwise. Earlier code checked `max(snn) > 0` and returned a negative factor for paths entering compression.
@@ -167,7 +167,7 @@ The following defects and numerical sensitivities have been identified (refer to
    The enriched domain `crackDomain` uses `elements1`, the elements of all instances that existed before the crack wire was added. `regionToolset.Region` only accepts a `MeshElementArray` (a plain Python list raises `TypeError: elements; found tuple, expecting MeshSequence`), so the instance arrays are concatenated with `+`. Earlier code used only the last iterated instance (`e1`). Boundary nodes are still identified by label only in `extractNodesForce`, `extractNodesDesp` and `extractDespForcefromNodes`; labels repeat across instances, so RE is not yet reliable for multi-instance models.
 
 3. Numerical Precision in Reciprocal Work RE:
-   For short crack lengths (l << lc), displacements and forces in the cracked state differ minimally from the uncracked state. RE is computed by subtracting nearly equal quantities, so the stored nodal results must keep full precision. Abaqus/Standard always solves in double precision; `explicitPrecision` (including `DOUBLE_PLUS_PACK`) only applies to Abaqus/Explicit. Keep `nodalOutputPrecision=FULL` in both jobs and read `U` and `RF` from `dataDouble`.
+   For short crack lengths (l << lc), displacements and forces in the cracked state differ minimally from the uncracked state. RE is computed by subtracting nearly equal quantities, so the stored nodal results must keep full precision. The job option `explicitPrecision` (including `DOUBLE_PLUS_PACK`) applies only to Abaqus/Explicit, not to Abaqus/Standard. What controls the stored precision here is `nodalOutputPrecision=FULL` in both jobs, under which Abaqus/Standard writes nodal and element field outputs (`U`, `RF`, `TF`, `NFORC1`, `NFORC2`, `S`) in double precision (history outputs such as `ALLSE` remain single precision). In `extractDespForcefromNodes`, `U` and `RF` are read from `dataDouble`, whereas `NFORC1` and `NFORC2` are still read via `.data` (see item 7 and issue #17).
 
 4. Uncracked Model Caching Invalidation (fixed):
    `uncracked_job_key` hashes the `.inp` contents and the load step name with SHA-256. The fingerprint is written to `<job>-without.key` after the uncracked job completes, as reported by `job_completed` from the `.sta` file (`job.status` did not report `COMPLETED` in a noGUI run with Abaqus 2024), and `is_uncracked_job_valid` reuses `-without.odb` only if it matches. Otherwise the old `-without` files are deleted and the job is solved again. Files included through `*INCLUDE` are not hashed.
@@ -177,6 +177,9 @@ The following defects and numerical sensitivities have been identified (refer to
 
 6. Infinite Factors in the Optimizer:
    `bayesian_optimization` fits the Gaussian processes to the raw factors. An `inf` factor, for example from a candidate path entering compression, is not filtered before the fit.
+
+7. Boundary Nodes by Label Only and NFORC Reading (pending, #17):
+   `extractNodesForce`, `extractNodesDesp`, and `extractDespForcefromNodes` match boundary nodes by node label only instead of `(instance, label)`, which can silently mix nodes across instances and corrupt RE in multi-instance assemblies. In addition, for loaded nodes `extractDespForcefromNodes` reads `NFORC1`/`NFORC2` with `.data` (raising `OdbError` on double-precision ODB values produced under `nodalOutputPrecision=FULL`) and adds `RF` on top of `-sum(NFORC)` for nodes that have both an applied load and a non-zero prescribed displacement. Tracked in issue #17 (F0-T4).
 
 ================================================================================
 7. GRAPHIFY KNOWLEDGE GRAPH COMMANDS
