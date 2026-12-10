@@ -32,7 +32,7 @@ Operations in Abaqus CAE:
 5. Engineering Feature: Calls `a.engineeringFeatures.XFEMCrack(name='Crack-1', crackDomain=crackDomain, crackLocation=crackLocation)`.
 
 Multi-instance note:
-In the original code, `crackDomain` selects elements from the last iterated instance (`elements = e1`). For multi-instance assemblies, the domain should accumulate elements across all instances (`elements1`).
+`crackDomain` accumulates the elements of every instance that existed before the crack wire was added (`elements1`). `regionToolset.Region` only accepts a `MeshElementArray`, not a Python list, so the arrays of the instances are concatenated with `+`. Earlier versions used only the elements of the last iterated instance (`e1`), which left the other instances of a multi-instance assembly without enrichment.
 
 ================================================================================
 3. BETTI'S RECIPROCAL WORK THEOREM AND RE
@@ -65,7 +65,7 @@ Computational benefits:
 - Yields high accuracy governed only by global mesh resolution.
 
 Numerical sensitivity:
-For very short cracks (l << lc), displacements and forces between states 1 and 2 are almost identical. RE is obtained from subtracting nearly equal numbers. Double precision solver execution (`precision=DOUBLE_PLUS_PACK`) is strongly recommended.
+For very short cracks (l << lc), displacements and forces between states 1 and 2 are almost identical. RE is obtained from subtracting nearly equal numbers, so the stored nodal results must keep full precision. The job option `explicitPrecision` (including `DOUBLE_PLUS_PACK`) applies only to Abaqus/Explicit, not to Abaqus/Standard. What controls the stored precision here is `nodalOutputPrecision=FULL` in both jobs, under which Abaqus/Standard writes nodal and element field outputs (`U`, `RF`, `TF`, `NFORC1`, `NFORC2`, `S`) in double precision (history outputs remain single precision). In `extractDespForcefromNodes`, `U` and `RF` are read from `dataDouble`, while `NFORC1` and `NFORC2` are still read via `.data` (a known limitation for models with applied loads, tracked in issue #17).
 
 ================================================================================
 4. DISSIPATED ENERGY AND t_EC FACTOR

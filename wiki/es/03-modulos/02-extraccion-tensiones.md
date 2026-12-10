@@ -81,16 +81,19 @@ Las grietas pueden orientarse en cualquier direccion arbitraria respecto a los e
 3. EVALUACION DEL CRITERIO TENSIONAL: evaluate_stress_criterion
 ================================================================================
 
-La función `evaluate_stress_criterion(stt, snn, stn, ModelObject)` obtiene `sigmac` del modelo y calcula `sigmac / min(snn)` cuando `max(snn) > 0`; en caso contrario devuelve infinito. Las otras componentes se reciben, pero no se utilizan en esta función.
+La función `evaluate_stress_criterion(stt, snn, stn, ModelObject)` obtiene `sigmac` del modelo y calcula `sigmac / min(snn)` cuando `min(snn) > 0`; en caso contrario devuelve infinito. Las otras componentes se reciben, pero no se utilizan en esta función.
 
-Observacion critica sobre la implementacion actual:
-En el codigo original, existe la siguiente comprobacion:
+Tratamiento de las compresiones:
+El criterio puntual exige `t * snn(x) >= sigmac` en todos los puntos del camino. Un factor `t` positivo solo puede cumplirlo si todo el camino esta traccionado, por lo que la funcion comprueba:
 ```python
-if np.max(snn) > 0:
-    k_sc = sigmac / np.min(snn)
+if np.amin(snn) > 0:
+    k_sc = sigmac / np.amin(snn)
+else:
+    k_sc = float('inf')
 ```
-Nota tecnica para desarrollo y depuracion:
-Comprobar `max(snn) > 0` garantiza que exista alguna traccion en el trayecto, pero si la grieta se extiende hacia una zona que entra en compresion antes de terminar, `min(snn)` sera un numero negativo, lo que resultaria en un factor `t_SC` negativo no fisico. La condicion rigurosa para que el criterio puntual de Leguillon sea valido exige que `min(snn) > 0` a lo largo de todo el camino evaluado. Si `min(snn) <= 0`, la grieta sobrepasa la zona traccionada y la iniciacion puntual pura en Modo I no puede alcanzarse en esa longitud.
+Si `min(snn) <= 0`, la grieta sobrepasa la zona traccionada y la iniciacion puntual pura en Modo I no puede alcanzarse en esa longitud. El factor es entonces `inf`, y tambien lo es el factor acoplado.
+
+Las versiones anteriores comprobaban `max(snn) > 0` antes de dividir por `min(snn)`. Un camino que empezaba traccionado y entraba en una zona comprimida producia por ello un factor `t_SC` negativo no fisico.
 
 ================================================================================
 Navegacion: [Anterior: Modulo FFMcracking](01-modulo-ffmcracking.md) | [Portada Wiki](../index.md) | [Siguiente: Modelado XFEM y Criterio de Energia](03-metodo-xfem-y-energia.md)

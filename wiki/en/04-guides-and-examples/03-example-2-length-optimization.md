@@ -8,11 +8,11 @@ Keep the example folder under `samples/` in the complete repository. The script 
 
 ## Optimization and interpretation
 
-The objective returns the coupled, stress and energy factors. The algorithm evaluates five random initial lengths and ten further candidates. It reuses the uncracked ODB if it exists; each new length requires a cracked analysis. Output includes the best observed result and the evaluated points.
+The objective returns the coupled, stress and energy factors. The algorithm evaluates five random initial lengths and ten further candidates. The uncracked analysis runs at most once per model and load step; each new length requires a cracked analysis. Output includes the best observed result and the evaluated points.
 
 One Abaqus 2024 run found an observed minimum factor of **3.7411** at `L ≈ 2.0303`. Initial points are random, so the result can vary and is not guaranteed to be the global minimum. These figures describe that run, not experimental validation. See the [optimization module](../03-modules/04-optimization-module.md) for the method and its limitations.
 
-If the model or load step changes, use a clean output directory or remove the old uncracked ODB after confirming it is not in use.
+If the model or load step changes, the solver detects it through the fingerprint stored in `<job>-without.key` and repeats the uncracked analysis. The old uncracked ODB must not be open in another Abaqus session, because it is deleted first.
 
 ## Visualizing the result
 
