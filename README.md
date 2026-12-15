@@ -27,6 +27,8 @@ The script calculates the **load factor** that, when applied to the loads in the
 - **Crack initiation along bimaterial interfaces**.
 - **Crack initiation in 3D solids**.
 
+The master's thesis (TFM) development plan is maintained in the [Planning branch](https://github.com/israelgarcia86/FFMcracking/tree/Planning/planning).
+
 ## Prerequisites
 
 Before running the script, ensure you have:
