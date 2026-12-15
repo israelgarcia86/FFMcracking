@@ -57,7 +57,7 @@ Un método de gradiente aplicado directamente a $t_{CC}$ oscila alrededor del pi
 
 ## 3. La estructura que se puede explotar
 
-Las relaciones están demostradas en [01 Fundamentos](01-fundamentos-comunes.md).
+La formulación del problema se presenta en [Fundamentos, §3.3](01-fundamentos-comunes.md#33-cumplimiento-simultáneo-e-iniciación).
 
 1. **$t_{SC}(l)$ se conoce entera con un análisis.** Es barata. Con el criterio puntual no decrece con $l$, porque el mínimo de tensión se toma sobre intervalos anidados.
 2. **Cada rama es más regular que su máximo.** En el continuo, $t_{EC}$ es suave. $t_{SC}$ es continua y no decreciente; puede tener quiebros donde cambia el punto que da el mínimo de tensión. El pico de $t_{CC}$ aparece al tomar el máximo. La $t_{EC}$ que calcula Abaqus puede no ser suave: es lo que mide F1-T1.
@@ -65,8 +65,18 @@ Las relaciones están demostradas en [01 Fundamentos](01-fundamentos-comunes.md)
 4. **Reducción del problema.** Si en $l_{min}$ manda la energía y $l^\star$ es la primera longitud en la que las dos ramas se igualan, el mínimo está en $[l_{min}, l^\star]$ y ahí $t_{CC}=t_{EC}$. El problema se reduce a **minimizar $t_{EC}$ en un intervalo acotado por una raíz**. Dentro de ese intervalo el mínimo puede estar en el propio cruce o en un mínimo interior de $t_{EC}$; hay que comparar los dos.
 5. **Cota de la carga sin análisis.** Si $a$ es una longitud en la que manda la energía, el mínimo en $[a, l_{max}]$ no baja de $t_{SC}(a)$, porque ahí $t_{CC}\ge t_{SC}\ge t_{SC}(a)$. Cualquier valor ya evaluado queda, como mucho, a esa distancia del mínimo de ese tramo. Es la base del criterio de parada del apartado 7.
 6. **Cota en todo el intervalo, con una hipótesis más.** Al alargar una grieta por el mismo camino, con las mismas cargas y las caras libres, la energía liberada $RE$ no decrece: los desplazamientos admisibles con la grieta corta lo siguen siendo con la larga, y la energía potencial de equilibrio no puede subir. Entonces, entre dos longitudes ya evaluadas $u\lt v$, $t_{CC}(l)\ge\max\{t_{SC}(u),\ \sqrt{DE(u)/RE(v)}\}$, porque en esa celda la energía disipada no baja de la de $u$ y la liberada no sube de la de $v$. Es una cota inferior en cada celda y, tomando la menor, en todo el intervalo. Necesita también que la energía disipada no decrezca con la longitud, que se cumple si la grieta larga contiene a la corta. Apartado 7.2.
-7. **Gradiente físico.** $dRE/dl=G(l)$, la tasa de liberación de energía en la punta, por unidad de espesor y con una sola punta que avanza ([01](01-fundamentos-comunes.md), apartado 5).
+7. **Gradiente físico.** $dRE/dl=G(l)$, la tasa de liberación de energía en la punta, por unidad de espesor y con una sola punta que avanza. El apartado 5.1 relaciona esta tasa con la pendiente de $t_{EC}$.
 8. **Escala.** En un concentrador más débil que una grieta, $t_{EC}\to\infty$ cuando $l\to0$: si $RE\sim l^{2\lambda}$, hace falta $\lambda>1/2$, y un taladro tiene $\lambda=1$. Conviene trabajar con $\ln l$ y con los logaritmos de los factores: las leyes de potencia de las grietas cortas pasan a ser rectas y la función de cruce sólo diverge de forma logarítmica. En un incremento desde una grieta que ya existe, como en la Fase 3, $t_{EC}$ tiende a un valor finito.
+
+**Dónde buscar el mínimo.** Los perfiles de $t_{SC}$ y $t_{EC}$ determinan qué longitudes hay que comparar.
+
+| Caso | Condición y consecuencia |
+|---|---|
+| **Cruce** | Si $t_{EC}$ decrece desde el extremo izquierdo hasta el cruce y $t_{SC}$ no decrece en el intervalo, el cruce es un mínimo global del intervalo. Con pendientes opuestas, $t_{CC}$ tiene un mínimo con un quiebro. Una meseta tensional a la derecha puede dar otras longitudes con el mismo valor. |
+| **Mínimo de la rama energética** | Si un mínimo local de $t_{EC}$ queda por encima de $t_{SC}$, también es un mínimo local de $t_{CC}$. Si es interior y derivable, $G(l)=G_{inc}(l)$ por la relación del apartado 5.1. |
+| **Varios candidatos** | Se comparan los valores de $t_{CC}$ en los cruces y mínimos locales pertinentes y en los extremos del intervalo admisible. |
+
+![Escenarios del mínimo de la carga acoplada](figuras/escenarios-minimo.png)
 
 Lo que la estructura **no** da por sí sola:
 
@@ -136,6 +146,18 @@ No se ha encontrado un trabajo que aplique Newton, simplex o algoritmos genétic
 ## 5. Información de gradiente
 
 ### 5.1 Qué ofrece la física
+
+Para una sola punta que avanza por un camino fijo, a carga de referencia y por unidad de espesor, $G(l)=dRE/dl$ donde existe la derivada. Si el salto parte de longitud cero y $RE(0)=0$, la tasa incremental es la media de la diferencial a lo largo del salto. Aquí $a$ es la variable de integración.
+
+$$G_{inc}(l)=\frac{RE(l)}{l}=\frac{1}{l}\int_0^l G(a)\,da.$$
+
+Con tenacidad constante y $G_{inc}>0$, se tiene $t_{EC}^2=G_c/G_{inc}$. Derivar $RE/l$ da $G'_{inc}=(G-G_{inc})/l$. La pendiente relativa del umbral energético resulta
+
+$$\frac{d\ln t_{EC}}{dl}
+=\frac{t'_{EC}}{t_{EC}}
+=\frac{1}{2l}\left(1-\frac{G(l)}{G_{inc}(l)}\right).$$
+
+El umbral energético baja si $G>G_{inc}$, tiene pendiente nula si son iguales y sube si $G<G_{inc}$. La Fase 3 aplica esta relación al estado de la punta tras la iniciación. [Fase 3, §4.1](05-fase3-crecimiento-de-grieta.md#41-qué-pasa-justo-después-del-salto).
 
 | Derivada | Expresión | Coste |
 |---|---|---|

@@ -196,7 +196,7 @@ Todo este apartado describe el modelo, no Abaqus.
 
 - El mínimo está en el **cruce** de las dos curvas, con pendientes de signo opuesto: es un pico, no un mínimo suave. El script comprueba además, sobre una rejilla fina del intervalo de búsqueda, que ningún otro punto queda por debajo.
 - La carga predicha por el criterio acoplado es 2.8 veces la que daría el criterio de tensión máxima por sí solo. El taladro es pequeño frente a la longitud característica y la predicción se aleja mucho de la de tensión máxima.
-- Tras el salto, la tasa diferencial supera a la tenacidad en un 46 %. Hay impulso para que la punta **siga avanzando sin aumentar la carga**. No es una predicción de la longitud final. El valor 1.461 coincide con $1-2\,l_c\,t_{EC}'(l_c)/t_{EC}(l_c)$, que sale de combinar la derivada logarítmica de $t_{EC}$ (apartado 5 de [01](../01-fundamentos-comunes.md)) con $t_c^2\,G_{inc}(l_c)=G_c$ en el cruce (apartado 7).
+- Tras el salto, la tasa diferencial supera a la tenacidad en un 46 %. La punta tiene energía para seguir avanzando sin aumentar la carga. El valor 1.461 coincide con $1-2\,l_c\,t_{EC}'(l_c)/t_{EC}(l_c)$, que combina la derivada logarítmica de $t_{EC}$ con $t_c^2\,G_{inc}(l_c)=G_c$ en el cruce. [Fase 1, §5.1](../03-fase1-optimizacion.md#51-qué-ofrece-la-física) · [Fase 3, §4.1](../05-fase3-crecimiento-de-grieta.md#41-qué-pasa-justo-después-del-salto).
 - El modelo no encuentra parada hasta $l=8.9$, de un ligamento de 9. El último tramo no se evalúa, y la corrección de ancho no es fiable tan cerca del borde.
 - Una grieta de longitud $l_c$ ya presente empezaría a crecer, según Griffith, a una carga de $t_c/\sqrt{1.461}=3.105$.
 

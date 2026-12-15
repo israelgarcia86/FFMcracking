@@ -41,17 +41,24 @@ Punto 3 de la hoja de ruta: *estudiar el avance de la grieta una vez generada us
 
 ### 4.1 Qué pasa justo después del salto
 
-A la carga de iniciación $t_c$ se compara la tasa diferencial en la nueva punta con la tenacidad ([01](01-fundamentos-comunes.md), apartado 7).
+A la carga de iniciación $t_c$ se compara la tasa diferencial $t_c^2\,G(l_c)$ en la nueva punta con la tenacidad $G_c$. Si el criterio energético se cumple con igualdad en el salto inicial, $t_c^2G_{inc}(l_c)=G_c$. Para una sola punta que puede prolongarse por la misma trayectoria y una rama energética derivable, la relación entre las tasas y la pendiente de $t_{EC}$ da
+
+$$\frac{t_c^2\,G(l_c)}{G_c}=\frac{G(l_c)}{G_{inc}(l_c)}
+=1-2l_c\,\frac{t'_{EC}(l_c)}{t_{EC}(l_c)}.$$
+
+Así, si la rama energética baja en el cruce, la punta queda sobrecrítica. En un mínimo interior y suave de la rama energética, la pendiente es cero y la punta queda crítica. La derivación de la pendiente está en la Fase 1. [Fase 1, §5.1](03-fase1-optimizacion.md#51-qué-ofrece-la-física).
 
 | Situación | Condición | Qué ocurre |
 |---|---|---|
-| Sobrecrítica | $t_c^2\,G(l_c)>G_c$ | La grieta sigue creciendo sin aumentar la carga. Es el caso del mínimo en el cruce |
+| Sobrecrítica | $t_c^2\,G(l_c)>G_c$ | Hay energía para que la punta avance sin aumentar la carga. Es el caso del mínimo en un cruce con pendiente energética negativa |
 | Crítica y estable | $t_c^2\,G(l_c)=G_c$ y $G$ decrece con $a$, con el control fijado | La grieta se queda. Para avanzar hay que subir la carga: $t(a)=\sqrt{G_c/G(a)}$ |
 | Crítica e inestable | $t_c^2\,G(l_c)=G_c$ y $G$ crece con $a$, con el control fijado | Cualquier perturbación la hace crecer |
 | Subcrítica en esta dirección | $t_c^2\,G(l_c)\lt G_c$ | No avanza por ahí con esta carga. No excluye otro salto finito |
 | Indeterminada | $G$ no se ha podido estimar con la resolución disponible | Se dice así |
 
-La punta queda, como mínimo, crítica cuando $l_c$ es la primera longitud admisible de una familia continua y la grieta puede prolongarse en la misma dirección. No está asegurado si la longitud elegida empata con otras en una meseta, si es un extremo impuesto del intervalo o si la punta cambia de dirección o de material: [01](01-fundamentos-comunes.md), apartado 7, da un ejemplo. Por eso el diagnóstico tiene las cinco filas.
+Con el criterio puntual, si $l_c$ es la primera longitud admisible de una familia continua y hay candidatas inmediatamente menores, estas ya satisfacen la condición tensional a $t_c$. Su balance energético es negativo y alcanza cero en $l_c$. Si la grieta puede prolongarse por la misma trayectoria y el balance es derivable, la pendiente de $t_c^2RE(l)-G_c l$ es entonces no negativa en $l_c$, de modo que $t_c^2G(l_c)\ge G_c$. Los extremos impuestos y los cambios de dirección o de material requieren su propio diagnóstico.
+
+**Empate en la carga de iniciación.** Con $G_c=1$, $t_{SC}=1$ y $RE(l)=4l^2/(1+l^2)$, las longitudes entre aproximadamente $0.27$ y $3.73$ son admisibles con $t_c=1$. Si se elige $l=2$, el salto libera $RE=3.2$ frente a un coste $DE=2$, mientras que su prolongación da $G(2)=0.64$, inferior a $G_c$. Por eso la estabilidad se evalúa para la longitud que se elige, incluso cuando varias comparten $t_c$.
 
 En la placa con taladro del repositorio, el modelo semianalítico del [Anexo A](anexos/A-benchmark-semianalitico.md) da un caso sobrecrítico: tras el salto la tasa diferencial supera a la tenacidad en un 46 % y sigue creciendo con la longitud.
 

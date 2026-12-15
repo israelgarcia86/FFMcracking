@@ -13,6 +13,8 @@
 | $\sigma_{nn}(x)$ | Tensión normal al camino candidato, a distancia $x$ del origen, en el sólido intacto a $t=1$. |
 | $\sigma_c$ | Resistencia a tracción del material. |
 | $G_c$ | Tenacidad de fractura en modo I, expresada como energía por unidad de área fracturada. |
+| $RE$ | Energía liberada (*Released Energy*) al pasar del estado de referencia al estado con la grieta candidata. |
+| $DE$ | Energía disipada (*Dissipated Energy*) al crear el tramo nuevo de grieta. |
 | $t_{SC}(l),\,t_{EC}(l),\,t_{CC}(l)$ | Factores mínimos exigidos por el criterio tensional, el energético y ambos a la vez, para una longitud dada. |
 | $l_c,\,t_c$ | Longitud del salto inicial y factor de carga de iniciación. |
 
@@ -70,7 +72,7 @@ t_{EC}(l)=
 +\infty, & RE(l)\le0.
 \end{cases}$$
 
-> **Términos:** $t$ factor de carga; $l$ longitud candidata; $RE(l)$ energía liberada a $t=1$; $DE(l)$ energía disipada en crear la grieta, ambas por unidad de espesor; $t_{EC}(l)$ factor mínimo energético; $+\infty$ indica que el balance no se alcanza a carga finita.
+> **Términos:** $t$ factor de carga; $l$ longitud candidata; $RE(l)$ energía liberada (*Released Energy*) a $t=1$; $DE(l)$ energía disipada (*Dissipated Energy*) al crear la grieta, ambas por unidad de espesor; $t_{EC}(l)$ factor mínimo energético; $+\infty$ indica que el balance no se alcanza a carga finita.
 >
 > **Nota:** con igualdad, toda la energía liberada se emplea en crear la grieta. Si se libera más energía, el balance admite un excedente.
 
@@ -86,76 +88,123 @@ t_c=\min_{l\in\mathcal L} t_{CC}(l),\qquad t_{CC}(l_c)=t_c.$$
 > **Términos:** $l$ longitud candidata; $\mathcal L$ conjunto de longitudes candidatas; $t_{SC}(l)$ y $t_{EC}(l)$ umbrales de cada criterio; $t_{CC}(l)$ umbral para cumplir ambos; $t_c$ factor de inicio cuando existe un mínimo finito alcanzado; $l_c$ longitud que alcanza ese mínimo.
 >
 > **Nota:** primero se toma el **máximo** entre los dos umbrales para cada longitud. Después se busca el **mínimo de $t_{CC}(l)$ respecto a $l$**. Si varias longitudes empatan, el criterio fija $t_c$ pero admite más de un $l_c$.
+>
+> Para distinguir la notación:
+> - $t_{CC}(l)$ es el factor de carga necesario para una longitud candidata concreta $l$; cambia al cambiar la longitud.
+> - $l_c$ es la longitud candidata donde se alcanza el menor factor.
+> - $t_c$ es ese menor factor, un único valor.
 
 La misma regla se aplica si también varían el punto de inicio o la dirección. El [apartado 6](#6-dónde-se-alcanza-el-mínimo-de-la-carga-acoplada) describe cuándo el mínimo está en un cruce. Los métodos para encontrarlo se desarrollan en la [Fase 1](03-fase1-optimizacion.md).
 
 ## 4. La energía liberada y la reciprocidad de Betti
 
-El apartado 2 define $RE$ mediante una diferencia de potencial. En elasticidad lineal, sin fuerzas de volumen y con las mismas condiciones de contorno prescritas en los dos estados, el trabajo recíproco permite calcular esa diferencia mediante fuerzas y desplazamientos del contorno.
+**Balance para una geometría 2D general.** Sea $\Omega$ el dominio plano del sólido, $\Gamma$ su contorno exterior, incluidos los bordes de los agujeros, y $\Gamma_{\text{nueva}}$ el conjunto de tramos de grieta que se añaden dentro del material. El estado $(1)$ es el de referencia y puede tener grietas previas. El estado $(2)$ incluye también $\Gamma_{\text{nueva}}$. La energía total liberada es $RE_{\text{total}}=\Pi_{1,\text{total}}-\Pi_{2,\text{total}}$. La forma del dominio y la trayectoria de la grieta entran a través de los campos de los dos estados y de los dominios de integración. El mismo balance sirve para una grieta de borde, una grieta interior o un avance en varias puntas.
+
+La expresión siguiente supone elasticidad lineal, pequeñas deformaciones y caras de grieta libres de tracción. Las cargas prescritas son independientes de la deformación y se mantienen, al igual que los desplazamientos prescritos, al pasar del estado $(1)$ al $(2)$.
+
+$$
+\begin{aligned}
+RE_{\text{total}}(\Gamma_{\text{nueva}},t)={}&
+\frac12\int_\Gamma B\,
+\left(\mathbf T^{(1)}\cdot\mathbf u^{(2)}-\mathbf T^{(2)}\cdot\mathbf u^{(1)}\right)\,ds\\
+&+\frac12\int_\Omega B\,\mathbf b\cdot
+\left(\mathbf u^{(2)}-\mathbf u^{(1)}\right)\,dA\\
+&-\frac12\int_\Omega B\,
+\left(\boldsymbol\sigma^{(1)}-\boldsymbol\sigma^{(2)}\right):\boldsymbol\varepsilon^0\,dA .
+\end{aligned}
+$$
+
+$RE_{\text{total}}$ es la energía total liberada (*Released Energy*). Todos los campos de los estados $(1)$ y $(2)$ se evalúan al mismo factor de carga $t$. El espesor local es $B$, $ds$ es un elemento de longitud sobre el contorno y $dA$ es un elemento de área en el plano. Así, $B\,ds$ representa un área lateral y $B\,dA$ un volumen del modelo.
+
+**Qué aporta cada término**
+
+1. **Trabajo de las fuerzas en el contorno $\Gamma$.** $\mathbf T^{(k)}$ es la tracción exterior (fuerza por unidad de superficie lateral) en el estado $k$. Incluye las reacciones en las componentes con desplazamiento impuesto. $\mathbf u^{(k)}$ es el desplazamiento. Cada producto combina la tracción de un estado con el desplazamiento del otro en el mismo punto. En la placa con taladro, el desplazamiento vertical $u_y$ del borde cargado es el mismo antes y después del salto. Su contribución dentro del paréntesis queda como $u_y(T_y^{(1)}-T_y^{(2)})$. En una componente con tracción impuesta, la tracción es común y se multiplica por la diferencia de desplazamientos. Si hay fuerzas puntuales totales $\mathbf F_j$, se añade el trabajo discreto $\tfrac12\sum_j(\mathbf F_j^{(1)}\cdot\mathbf u_j^{(2)}-\mathbf F_j^{(2)}\cdot\mathbf u_j^{(1)})$.
+2. **Trabajo de las fuerzas dentro del sólido $\Omega$.** $\mathbf b$ es la fuerza por unidad de volumen, como la debida al peso propio. Es la misma en ambos estados y se multiplica por el cambio de desplazamiento $\mathbf u^{(2)}-\mathbf u^{(1)}$. Este término se anula cuando $\mathbf b=\mathbf 0$.
+3. **Aporte de las deformaciones propias.** $\boldsymbol\sigma^{(1)}-\boldsymbol\sigma^{(2)}$ es el cambio de tensión escrito en el orden referencia menos estado con la grieta añadida. $\boldsymbol\varepsilon^0$ es una deformación propia conocida e idéntica en los dos estados, como la dilatación que tendría el material por temperatura si pudiera deformarse libremente. El término combina la diferencia de tensiones con esa deformación en cada punto del sólido. Se anula cuando $\boldsymbol\varepsilon^0=\mathbf 0$.
+
+**Qué significan $\cdot$ y $:$**
+
+El punto $\cdot$ es el producto escalar de dos vectores. En el plano, $\mathbf T\cdot\mathbf u=T_xu_x+T_yu_y$. Los dos puntos $:$ indican la doble contracción de dos tensores. Se multiplican sus componentes correspondientes y se suman sobre los dos índices. Si $\Delta\boldsymbol\sigma=\boldsymbol\sigma^{(1)}-\boldsymbol\sigma^{(2)}$, la contribución en el plano es
+
+$$
+\Delta\boldsymbol\sigma:\boldsymbol\varepsilon^0\big|_{\text{componentes en el plano}}
+=\Delta\sigma_{xx}\varepsilon^0_{xx}
++\Delta\sigma_{yy}\varepsilon^0_{yy}
++2\Delta\sigma_{xy}\varepsilon^0_{xy}.
+$$
+
+El factor $2$ del cortante suma las entradas $xy$ e $yx$, que son iguales por simetría. Se usa la componente tensorial $\varepsilon^0_{xy}$. En deformación plana también se incluye $\Delta\sigma_{zz}\varepsilon^0_{zz}$ cuando existe una deformación propia fuera del plano.
+
+El factor $\tfrac12$ de las tres integrales sale de la energía elástica lineal, que es cuadrática en la deformación elástica $\boldsymbol\varepsilon-\boldsymbol\varepsilon^0$. Al escribir $\Pi=U-W_{\text{ext}}$ y aplicar el equilibrio en ambos estados se obtiene el balance en términos de fuerzas y desplazamientos. [Reddy, *An Introduction to Continuum Mechanics*, capítulo 7, principio de energía potencial total](https://courses.washington.edu/mengr503/Chapter_7.pdf#page=52).
+
+En el criterio energético se compara este valor con $DE_{\text{total}}=\int_{\Gamma_{\text{nueva}}}G_c(s)B(s)\,ds$. La integral recorre la longitud de arco de todos los tramos nuevos dentro del sólido y cuenta cada tramo una vez.
+
+**Reducción a la suma nodal.** Con $\mathbf b=\mathbf 0$ y $\boldsymbol\varepsilon^0=\mathbf 0$ sólo queda el trabajo de contorno. Al discretizarlo, se cruzan los desplazamientos con las fuerzas nodales totales de los dos estados. Si $B$ es constante, se puede dividir por $B$ para obtener la expresión por unidad de espesor que se usa en los apartados anteriores.
 
 $$RE(l)=\frac{1}{2B}\sum_i
 \left(\mathbf u_i^{(2)}\cdot\mathbf F_i^{(1)}-\mathbf u_i^{(1)}\cdot\mathbf F_i^{(2)}\right).$$
 
-> **Términos:** $RE(l)$ energía liberada por unidad de espesor para la grieta de longitud $l$; $B$ espesor; $i$ nodo de contorno; $\mathbf u_i$ desplazamiento nodal; $\mathbf F_i$ fuerza exterior nodal, incluida la reacción de la ligadura; $(1)$ estado intacto y $(2)$ estado agrietado, ambos a $t=1$.
+> **Términos:** $RE(l)$ energía liberada por unidad de espesor al añadir una longitud $l$; $B$ espesor constante; $i$ nodo de contorno; $\mathbf u_i$ desplazamiento nodal; $\mathbf F_i$ fuerza exterior nodal, incluida la reacción de la ligadura; $(1)$ estado de referencia y $(2)$ estado con la grieta candidata, ambos a $t=1$.
 >
 > **Nota:** la suma da el trabajo total del modelo antes de dividir por $B$. Si se trabaja con energías totales, también se usa $DE_{\text{total}}=G_c\,l\,B$ y el cociente energético permanece igual.
 
-Con desplazamientos impuestos y sin fuerzas aplicadas, $RE=U_1-U_2$: la grieta reduce las reacciones y la energía almacenada. Con fuerzas prescritas y apoyos fijos, $RE=U_2-U_1$: aumenta $U$, pero el trabajo potencial de las fuerzas aumenta el doble. Otra expresión equivalente integra sobre la grieta la mitad del producto entre las tracciones antes del salto y el salto de desplazamientos entre caras después de abrirla. La [Fase 0](02b-fase0-correcciones.md) trata la evaluación nodal y la [Fase 2](04-fase2-generalizacion.md) extiende el balance a cargas de volumen y deformaciones impuestas.
+**Expresión en el código actual.** La función [evaluate_RE](../src/FFMcracking.py#L288-L291) desarrolla el producto escalar en las componentes $x$ e $y$ de cada nodo. La variable que devuelve, llamada `RE` en Python, es el trabajo total del modelo.
+
+$$RE_{\text{total}}(l)=\frac12\sum_{i\in\mathcal N_{\text{CC}}}
+\left(
+u_{x,i}^{(2)}F_{x,i}^{(1)}+u_{y,i}^{(2)}F_{y,i}^{(1)}
+-u_{x,i}^{(1)}F_{x,i}^{(2)}-u_{y,i}^{(1)}F_{y,i}^{(2)}
+\right).$$
+
+$\mathcal N_{\text{CC}}$ reúne los nodos con cargas o condiciones de contorno. Cada producto usa la fuerza de un estado y el desplazamiento del mismo nodo en el otro. El extractor lee los desplazamientos de `U`, toma las reacciones de `RF` en los nodos con desplazamiento impuesto y resta las contribuciones de `NFORC1` y `NFORC2` en los nodos que identifica como cargados.
+
+**Generalización a modelos 2D con carga proporcional.** Se conserva la suma de cuatro productos. La [Fase 0, apartado 5.4](02b-fase0-correcciones.md#54-diseño) propone emparejar los nodos físicos por instancia y etiqueta y revisar cómo se obtienen las fuerzas exteriores. En [Fase 2, apartado 6.1](04-fase2-generalizacion.md#61-espesor-simetría-y-signo), el espesor entra en $DE_{\text{total}}=\int_{\Gamma_{\text{nueva}}}G_c(s)B(s)\,ds$ para que el coste de crear la grieta y el trabajo nodal se expresen ambos como energías totales.
+
+Si más adelante se admiten momentos o giros impuestos en puntos de referencia, su aporte al trabajo total sería $\tfrac12\sum_j(\theta_j^{(2)}M_j^{(1)}-\theta_j^{(1)}M_j^{(2)})$, donde $\theta_j$ es el giro y $M_j$ el momento exterior del punto $j$. El soporte de esos puntos queda pendiente de comprobar según la Fase 0.
+
+**Ampliación con deformaciones propias, como la térmica.** Para una deformación propia conocida $\boldsymbol\varepsilon^{th}$ e idéntica en ambos estados, la propuesta F2-T9 añade un término de volumen al trabajo de contorno. La [Fase 2, apartado 6.3](04-fase2-generalizacion.md#63-carga-no-proporcional) expresa el balance por unidad de espesor.
+
+$$RE(l,t)=
+\frac12\int_\Gamma
+\left(\mathbf T^{(1)}\cdot\mathbf u^{(2)}-\mathbf T^{(2)}\cdot\mathbf u^{(1)}\right)d\Gamma
+-\frac12\int_\Omega
+\left(\boldsymbol\sigma^{(1)}-\boldsymbol\sigma^{(2)}\right):\boldsymbol\varepsilon^{th}\,d\Omega.$$
+
+$\mathbf T$ es la tracción exterior, $\Gamma$ es el contorno exterior y $\Omega$ es el dominio del sólido. Los campos se evalúan al mismo factor de carga $t$ en ambos estados. El primer término es la forma continua del trabajo nodal. El segundo combina la diferencia de tensiones con la deformación propia dentro del sólido y se anula si $\boldsymbol\varepsilon^{th}=0$. El alcance de F2-T1 y F2-T9 presupone la ausencia de fuerzas de volumen, como las debidas al peso propio.
+
+Con desplazamientos impuestos y sin fuerzas aplicadas, $RE=U_1-U_2$: la grieta reduce las reacciones y la energía almacenada. Con fuerzas prescritas y apoyos fijos, $RE=U_2-U_1$: aumenta $U$, pero el trabajo potencial de las fuerzas aumenta el doble. Otra expresión equivalente integra sobre la grieta la mitad del producto entre las tracciones antes del salto y el salto de desplazamientos entre caras después de abrirla.
 
 ## 5. Tasa incremental y tasa diferencial
 
-$G_{inc}(l)$ mide la energía liberada por unidad de área al **completar el salto finito**. $G(l)$ mide la energía por unidad de área para **prolongar la punta** desde la longitud $l$. Para una sola punta que avanza por un camino fijo, a carga de referencia y donde las funciones son derivables:
+$G_{inc}(l)=RE(l)/l$ es la energía liberada por unidad de área a lo largo del salto finito. $G(l)=dRE/dl$ da la tasa de liberación de energía para un avance infinitesimal de la punta desde $l$. Estas expresiones usan $RE$ por unidad de espesor, una sola punta y un camino fijo, a carga de referencia.
 
-$$G(l)=\frac{dRE}{dl},\qquad
-G_{inc}(l)=\frac{RE(l)}{l}=\frac{1}{l}\int_0^l G(a)\,da,\qquad
-\frac{d\ln t_{EC}}{dl}=\frac{1}{2l}\left(1-\frac{G(l)}{G_{inc}(l)}\right).$$
-
-> **Términos:** $l$ longitud de grieta; $a$ longitud variable dentro de la integral; $RE(l)$ energía liberada por unidad de espesor; $G(l)$ tasa diferencial en la punta; $G_{inc}(l)$ tasa incremental; $t_{EC}(l)$ umbral energético; $d\ln t_{EC}/dl=t'_{EC}/t_{EC}$ pendiente relativa del umbral.
->
-> **Nota:** la tasa incremental es la media de la diferencial a lo largo del salto. A partir de $t_{EC}^2=G_c/G_{inc}$, la regla del cociente aplicada a $RE/l$ da la última relación, válida si $G_{inc}>0$. El umbral energético baja cuando $G(l)>G_{inc}(l)$.
+La Fase 1 desarrolla la relación entre ambas tasas y cómo determina la pendiente del umbral energético. [Fase 1, §5.1](03-fase1-optimizacion.md#51-qué-ofrece-la-física).
 
 ## 6. Dónde se alcanza el mínimo de la carga acoplada
 
-Se busca el mínimo de $t_{CC}(l)$ respecto a la longitud. El cruce de $t_{SC}$ y $t_{EC}$ es una posibilidad.
-
-| Caso | Dónde puede estar el menor $t_{CC}$ |
-|---|---|
-| **A. Cruce** | Si $t_{EC}$ decrece desde el inicio del intervalo hasta el cruce y $t_{SC}$ no decrece en el intervalo, el cruce es un mínimo global allí. Si la rama tensional es plana puede haber empate. |
-| **B. Mínimo de la rama energética** | Si un mínimo local de $t_{EC}$ queda por encima de $t_{SC}$, también es un mínimo local de $t_{CC}$. Si es interior y derivable, $G(l)=G_{inc}(l)$. |
-| **C. Varios candidatos** | Si hay varios mínimos locales, se comparan los valores de $t_{CC}$, incluidos los extremos del intervalo admisible. |
-
-![Escenarios del mínimo de la carga acoplada](figuras/escenarios-minimo.png)
-
-En el caso A con pendientes de signo opuesto, la rama energética baja hasta el cruce y la tensional sube a partir de él. El máximo de las dos tiene un mínimo con un quiebro. La [Fase 1](03-fase1-optimizacion.md) desarrolla la búsqueda y las condiciones para usar el cruce.
+El mínimo de $t_{CC}(l)$ puede estar en un cruce de $t_{SC}$ y $t_{EC}$, en un mínimo de la rama que domina o en un extremo del intervalo admisible. La Fase 1 compara estos casos y explica cuándo basta con localizar el cruce. [Fase 1, §3](03-fase1-optimizacion.md#3-la-estructura-que-se-puede-explotar).
 
 ## 7. De la iniciación al crecimiento
 
-Una vez formado el salto, la tasa diferencial a la carga de iniciación es $t_c^2\,G(l_c)$. Si supera $G_c$, hay energía disponible para que la punta avance en esa dirección. El diagnóstico de equilibrio, estabilidad y parada pertenece a la [Fase 3](05-fase3-crecimiento-de-grieta.md#41-qué-pasa-justo-después-del-salto).
-
-Si el criterio energético se cumple con igualdad en $l_c$, se tiene $t_c^2\,G_{inc}(l_c)=G_c$. El apartado 5 da entonces, para una rama energética derivable:
-
-$$\frac{t_c^2\,G(l_c)}{G_c}=\frac{G(l_c)}{G_{inc}(l_c)}
-=1-2l_c\,\frac{t'_{EC}(l_c)}{t_{EC}(l_c)}.$$
-
-> **Términos:** $t_c$ factor de inicio; $l_c$ longitud inicial; $G(l_c)$ y $G_{inc}(l_c)$ tasas diferencial e incremental a $t=1$; $G_c$ tenacidad; $t_{EC}(l_c)$ umbral energético y $t'_{EC}(l_c)$ su pendiente.
->
-> **Nota:** si el criterio energético se cumple con igualdad y su rama tiene pendiente negativa, la tasa disponible en la punta supera la tenacidad justo tras el salto. En un mínimo interior y suave de la rama energética, la pendiente es cero y la punta queda crítica.
-
-Con el criterio puntual, si $l_c$ es la primera longitud admisible de una familia continua, las longitudes inmediatamente menores ya cumplen la condición tensional a $t_c$. Fallan por energía, así que el balance energético alcanza cero en $l_c$ con pendiente no negativa. Si la grieta puede prolongarse por la misma trayectoria y la energía es derivable, esto implica $t_c^2G(l_c)\ge G_c$.
-
-Elegir otra longitud de una meseta puede dar un resultado distinto. Por ejemplo, con $G_c=1$, $t_{SC}=1$ y $RE(l)=4l^2/(1+l^2)$, las longitudes entre aproximadamente $0.27$ y $3.73$ son admisibles con $t_c=1$. Para $l=2$, se libera $RE=3.2$ frente a un coste $DE=2$, pero la prolongación tiene $G(2)=0.64$, inferior a $G_c$.
+Al inicio, el criterio energético compara la energía del salto finito con su coste. Tras el salto, la posibilidad de avanzar por la misma trayectoria se estudia comparando la tasa diferencial $t_c^2G(l_c)$ con $G_c$. La Fase 3 desarrolla el diagnóstico de estabilidad y muestra cómo puede cambiar si varias longitudes empatan en $t_c$. [Fase 3, §4.1](05-fase3-crecimiento-de-grieta.md#41-qué-pasa-justo-después-del-salto).
 
 ## 8. Longitud característica y número de fragilidad
 
-La resistencia, la tenacidad y la rigidez definen una escala de longitud del material. Compararla con el tamaño del concentrador permite interpretar el efecto de tamaño.
+La longitud característica $l_{ch}$ es una **escala de longitud del material**. Combina el módulo elástico efectivo $E'$, la tenacidad de fractura $G_c$ y la resistencia a tracción $\sigma_c$. El número de fragilidad $\gamma$ expresa cómo se compara esa escala con una dimensión geométrica $L$, como el radio de un taladro.
 
 $$l_{ch}=\frac{E'G_c}{\sigma_c^2},\qquad \gamma=\sqrt{\frac{l_{ch}}{L}}.$$
 
-> **Términos:** $l_{ch}$ longitud característica del material; $E'$ módulo efectivo ($E$ en tensión plana, $E/(1-\nu^2)$ en deformación plana); $E$ módulo de Young; $\nu$ coeficiente de Poisson; $G_c$ tenacidad; $\sigma_c$ resistencia a tracción; $L$ dimensión geométrica característica; $\gamma$ número adimensional de fragilidad.
->
-> **Nota:** para un mismo material, reducir $L$ aumenta $\gamma$. En familias comparables de concentradores suaves, un concentrador grande frente a $l_{ch}$ tiende al límite tensional local, mientras que para un concentrador pequeño el coste energético del salto tiene más peso.
+**De dónde sale.** El cociente $\sigma_c^2/E'$ tiene unidades de energía por volumen y marca la escala de energía elástica cuando la tensión alcanza la resistencia. Al dividir $G_c$, que es energía por área de grieta, por esa escala, se obtiene una longitud. $l_{ch}$ expresa así la distancia característica a la que se comparan la energía elástica disponible y el coste de crear grieta. El valor concreto de la longitud del salto $l_c$ depende además de la geometría y de la carga.
 
-Para la placa con taladro del repositorio, $l_{ch}\approx 5.71\,\text{mm}$ y, tomando su radio $L=1\,\text{mm}$, $\gamma\approx 2.39$. El [Anexo A](anexos/A-benchmark-semianalitico.md) desarrolla ese ejemplo. [García (2014), §3.5](10-referencias.md#garcia2014tesis)
+Por ejemplo, en una placa ideal con tensión uniforme, el criterio tensional se alcanza cuando la tensión es $\sigma_c$. Para una grieta interior de longitud $2a$, la energía liberada (*Released Energy*) es $RE=\pi\sigma_c^2a^2/E'$ por unidad de espesor y la energía disipada (*Dissipated Energy*) es $DE=2aG_c$. Al igualarlas, se obtiene $a=(2/\pi)l_{ch}$. El coeficiente $2/\pi$ corresponde a esa geometría. [Fase 2, caso de validación 5](04-fase2-generalizacion.md#11-catálogo-de-validación).
+
+**Papel en el criterio acoplado.** En el cálculo de FFMcracking, $l_{ch}$ y $\gamma$ son referencias e indicadores de escala. El código calcula $t_{SC}$ con la resistencia y el perfil de tensiones, y $t_{EC}$ con la energía liberada y la disipada. La rigidez del material ya interviene en la simulación elástica. El máximo de los dos factores da $t_{CC}(l)$ y su mínimo sobre las candidatas da la carga crítica $t_c$ y la longitud del salto $l_c$. Las fórmulas analíticas de casos concretos, como la placa ideal anterior, pueden expresar su resultado directamente en función de $l_{ch}$. [Cálculo de los factores](../src/FFMcracking.py#L488-L501).
+
+**Para qué se usa en el plan**
+
+- **Iniciación, Fase 2.** $\gamma$ es adimensional. Si $\gamma=1$, $l_{ch}$ coincide con $L$. Para concentradores suaves de la misma forma, con $L\gg l_{ch}$ ($\gamma$ pequeño) la carga de iniciación se acerca a la predicha por la tensión máxima en el borde. Con $L\ll l_{ch}$ ($\gamma$ grande) cobra más peso la energía necesaria para abrir la grieta. En la placa de referencia, $l_{ch}\approx 5.71\,\mathrm{mm}$ y el radio es $1\,\mathrm{mm}$, lo que da $\gamma\approx 2.39$. Esta comparación explica por qué conviene evaluar el balance energético incluso con una tensión alta en el borde. [Fase 2, §3.1](04-fase2-generalizacion.md#31-concentradores-no-singulares).
+- **Crecimiento, Fase 3.** Cerca de una punta existente en modo I, $l_{ch}/(2\pi)$ da una escala con la que comparar el incremento mínimo ensayado. Sirve para comprobar si la malla permite estudiar incrementos lo bastante cortos como para aproximar el límite de Griffith. [Fase 3, §4.2](05-fase3-crecimiento-de-grieta.md#42-el-criterio-acoplado-sobre-una-grieta-existente).
+- **Trayectoria con *phase field*, Fase 4.** $l_{ch}$ se usa como referencia para calibrar la longitud interna $\ell$ de AT1 y AT2 frente a la resistencia a tracción del caso uniaxial de referencia. [Fase 4, §4.6](06-fase4-phase-field.md#46-la-longitud-ell-fija-la-resistencia).
 
 ## 9. Dónde continuar
 

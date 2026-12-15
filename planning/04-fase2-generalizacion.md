@@ -82,6 +82,10 @@ Fuentes: [Leguillon (2002)](10-referencias.md#leguillon2002), [Weißgraeber, Leg
 
 ### 3.1 Concentradores no singulares
 
+**Longitud característica y número de fragilidad.** La resistencia $\sigma_c$, la tenacidad $G_c$ y el módulo efectivo $E'$ definen $l_{ch}=E'G_c/\sigma_c^2$. Para un material isótropo, $E'=E$ en tensión plana y $E'=E/(1-\nu^2)$ en deformación plana, donde $E$ es el módulo de Young y $\nu$ el coeficiente de Poisson. El número de fragilidad $\gamma=\sqrt{l_{ch}/L}$ compara esa longitud con la dimensión $L$ que caracteriza el concentrador, como el radio de un taladro. Para un material fijo, reducir $L$ aumenta $\gamma$. En familias comparables de concentradores suaves, cuando $L$ es grande frente a $l_{ch}$ se recupera el límite tensional local. Cuando $L$ es pequeño, el coste energético del salto tiene más peso. [García (2014), §3.5](10-referencias.md#garcia2014tesis).
+
+En la placa con taladro del repositorio, $l_{ch}\approx 5.71\,\text{mm}$. Con el radio $L=1\,\text{mm}$ se obtiene $\gamma\approx 2.39$. El modelo semianalítico aplica esta escala al caso de referencia. [Anexo A](anexos/A-benchmark-semianalitico.md).
+
 **Concepto.** La tensión en la raíz es finita, $K_t\,\sigma_\infty$. El criterio de tensión por sí solo daría la misma carga para cualquier tamaño de concentrador; el acoplado introduce el **efecto de tamaño**: un taladro pequeño frente a $l_{ch}$ rompe con una carga cercana a la de la placa sin taladro, y uno grande con $\sigma_c/K_t$.
 
 | Geometría | Qué la caracteriza | Fuente |
@@ -121,7 +125,7 @@ Cuatro consecuencias:
 
 ### 3.4 Estabilidad tras el salto
 
-Se deduce de $G=G_{inc}+l\,\dfrac{dG_{inc}}{dl}$, evaluado en $l_c$ ([01](01-fundamentos-comunes.md), apartado 7). En el taladro del ejemplo, el modelo semianalítico del [Anexo A](anexos/A-benchmark-semianalitico.md) predice para el cociente $t_c^2\,G(l_c)/G_c$ el valor 1.461 (no medido directamente a partir de energías XFEM); en una entalla en V ideal vale $2\lambda$. Que supere la unidad señala tendencia inicial a avanzar bajo el mismo control de carga, no necesariamente la rotura final de la probeta. Hasta dónde llega es el problema de la [Fase 3](05-fase3-crecimiento-de-grieta.md).
+Se deduce de $G=G_{inc}+l\,\dfrac{dG_{inc}}{dl}$, evaluado en $l_c$. En el taladro del ejemplo, el modelo semianalítico predice para $t_c^2\,G(l_c)/G_c$ el valor 1.461, pendiente de medir directamente a partir de energías XFEM. En una entalla en V ideal el cociente vale $2\lambda$. Un valor superior a uno señala que la punta tiene energía para avanzar bajo el mismo control de carga. [Anexo A](anexos/A-benchmark-semianalitico.md) · [Fase 3, §4.1](05-fase3-crecimiento-de-grieta.md#41-qué-pasa-justo-después-del-salto).
 
 ## 4. Conceptos por tipo de grieta
 
