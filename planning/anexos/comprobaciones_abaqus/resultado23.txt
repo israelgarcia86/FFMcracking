@@ -1,0 +1,87 @@
+importaciones correctas; numpy 1.22.4 ; python 3.10.5
+
+==============================================================================
+2. Extraccion de tensiones y energia disipada con el ODB en solo lectura
+==============================================================================
+solo lectura                     t_SC = 3.9020145683789984 | puntos = 100 | snn min = 17.939451 max = 51.276237 | .lck mientras esta abierto: False | 2.8 s
+                                 .lck tras cerrar: False
+lectura y escritura (como hoy)   t_SC = 3.9020145683789984 | puntos = 100 | snn min = 17.939451 max = 51.276237 | .lck mientras esta abierto: True | 2.6 s
+                                 .lck tras cerrar: False
+mismo perfil de tensiones en los dos modos: True | mismo t_SC: True
+referencia del ejemplo 1 en AGENTS.md (t_CC): 3.9020145683789984
+solo lectura                     DE = 1.3999981880187988 (esperado Gc*3.5 = 1.4) | .lck mientras esta abierto: False
+lectura y escritura (como hoy)   DE = 1.3999981880187988 (esperado Gc*3.5 = 1.4) | .lck mientras esta abierto: True
+
+==============================================================================
+3. Modelo minimo de dos piezas: dano MAXPS y dominio enriquecido
+==============================================================================
+
+--- job mxambos: dano MAXPS en ['MatA', 'MatB']; dominio enriquecido = solo la pieza A (MatA)
+terminado correctamente segun el .sta: True | 15 s
+errores y avisos (7):
+    .dat: ***WARNING: MAXPS OR MAXPE DAMAGE CRITERION CANNOT BE USED WITH ELEMENT 1 INSTANCE B-1. IT CAN BE USED ONLY WITH ENRICHED ELEMENTS
+    .dat: ***WARNING: MAXPS OR MAXPE DAMAGE CRITERION CANNOT BE USED WITH ELEMENT 2 INSTANCE B-1. IT CAN BE USED ONLY WITH ENRICHED ELEMENTS
+    .dat: ***WARNING: MAXPS OR MAXPE DAMAGE CRITERION CANNOT BE USED WITH ELEMENT 3 INSTANCE B-1. IT CAN BE USED ONLY WITH ENRICHED ELEMENTS
+    .dat: ***WARNING: MAXPS OR MAXPE DAMAGE CRITERION CANNOT BE USED WITH ELEMENT 4 INSTANCE B-1. IT CAN BE USED ONLY WITH ENRICHED ELEMENTS
+    .dat: ***WARNING: MAXPS OR MAXPE DAMAGE CRITERION CANNOT BE USED WITH ELEMENT 5 INSTANCE B-1. IT CAN BE USED ONLY WITH ENRICHED ELEMENTS
+    .dat: ***WARNING: 5 WARNINGS HAVE BEEN ISSUED REGARDING MAXPS OR MAXPE DAMAGE CRITERION DEFINED IN NON-ENRICHED ELEMENTS. NO MORE WARNING MESSAGES WILL BE PRINTED. *Step, name=Loading, nlgeom=NO *output, field *output, field, variable=PRESELECT
+    .msg: ***WARNING: THERE ARE 2 UNCONNECTED REGIONS IN THE MODEL.
+
+--- job mxsoloa: dano MAXPS en ['MatA']; dominio enriquecido = solo la pieza A (MatA)
+terminado correctamente segun el .sta: True | 12 s
+errores y avisos (1):
+    .msg: ***WARNING: THERE ARE 2 UNCONNECTED REGIONS IN THE MODEL.
+
+--- job mxsolob: dano MAXPS en ['MatB']; dominio enriquecido = solo la pieza A (MatA)
+terminado correctamente segun el .sta: False | 12 s
+errores y avisos (107):
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 1 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 2 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 3 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 4 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 5 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 6 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 7 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 8 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 9 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 10 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 11 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 12 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 13 INSTANCE A-1
+    .dat: ***ERROR: THE DAMAGE MODEL HAS TO BE SPECIFIED FOR ENRICHED ELEMENT 14 INSTANCE A-1
+
+==============================================================================
+3a. Comparacion entre variantes
+==============================================================================
+mxambos  ALLSE = 4.08642196655273 | suma RF2 en el borde superior de A = 487.031985001 | precision de NFORC: DOUBLE_PRECISION
+mxsoloa  ALLSE = 4.08642196655273 | suma RF2 en el borde superior de A = 487.031985001 | precision de NFORC: DOUBLE_PRECISION
+mxsolob  sin resultado
+diferencia maxima de desplazamientos entre "ambos" y "solo A": 0.000e+00 (desplazamiento maximo 4.247e-02)
+
+==============================================================================
+3b. Relacion de NFORC con las fuerzas exteriores (job mxambos, pieza B, sin grieta)
+==============================================================================
+salidas de campo: ['CF', 'E', 'E-P', 'NFORC1', 'NFORC2', 'PHILSM', 'PSILSM', 'RF', 'S', 'S-P', 'STATUSXFEM', 'TF', 'U', 'U-P']
+nodos solo cargados (borde superior de B, 10 nodos, presion de traccion 10 sobre 10 de largo):
+    suma de -NFORC = (0.000000, 95.000000) | carga de presion que les corresponde: (0, 95) ; suma de RF = (0.000e+00, 0.000e+00)
+nodos solo apoyados (borde inferior de B, 11 nodos):
+    suma de -NFORC = (-5.000000, -97.380813) | suma de RF = (-5.000000, -97.380813)
+nodo con carga y desplazamiento impuesto a la vez (esquina de B: CF1 = 5, presion, U2 impuesto):
+    -NFORC = (5.000000, 2.380813) | RF = (0.000000, -2.619187) | CF = (5.000000, 0.000000)
+    fuerza exterior total en y = RF2 + carga de presion (5) = 2.380813
+    lo que calcula hoy el codigo en y: RF2 + (-NFORC2) = -0.238374
+
+==============================================================================
+3c. Estado de los elementos enriquecidos (job mxambos; grieta de (0, 5.03) a (3.2, 5.03), malla de lado 1)
+==============================================================================
+STATUSXFEM en la fila de elementos que corta la grieta (centro x: valor):
+    0.5: 1.000, 1.5: 1.000, 2.5: 1.000, 3.5: 1.000, 4.5: 0.000, 5.5: 0.000, 6.5: 0.000, 7.5: 0.000, 8.5: 0.000, 9.5: 0.000
+elementos fuera de esa fila con estado distinto de cero: 0
+PHILSM en los nodos de y = 5 y de y = 6, x de 0 a 6:
+    y = 6: 0.970, 0.970, 0.970, 0.970, 0.970, -340282346638528859811704183484516925440.000, -340282346638528859811704183484516925440.000
+    y = 5: -0.030, -0.030, -0.030, -0.030, -0.030, -340282346638528859811704183484516925440.000, -340282346638528859811704183484516925440.000
+PSILSM en los nodos de y = 5 y de y = 6, x de 0 a 6:
+    y = 6: -340282346638528859811704183484516925440.000, -340282346638528859811704183484516925440.000, -340282346638528859811704183484516925440.000, -0.200, 0.800, -340282346638528859811704183484516925440.000, -340282346638528859811704183484516925440.000
+    y = 5: -340282346638528859811704183484516925440.000, -340282346638528859811704183484516925440.000, -340282346638528859811704183484516925440.000, -0.200, 0.800, -340282346638528859811704183484516925440.000, -340282346638528859811704183484516925440.000
+
+FIN

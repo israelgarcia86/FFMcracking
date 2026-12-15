@@ -1,0 +1,40 @@
+======================================================================
+ODB: intacto.odb  tamano: 66149168
+requiere actualizacion: False
+.lck antes de abrir: False
+.lck con el ODB abierto en solo lectura: False
+version de Abaqus que lo escribio: Abaqus/Standard 2024 | precision del job: SINGLE_PRECISION
+frames en Loading : 2
+salidas de campo: ['E', 'NFORC1', 'NFORC2', 'RF', 'S', 'TF', 'U']
+  U          posicion=NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> array([-2.20049349e-37, 5.75776123e-03])
+  RF         posicion=NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> array([0.22004935, 0. ])
+  CF         no esta en el ODB
+  TF         posicion=NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> array([0.22004935, 0. ])
+  NFORC1     posicion=ELEMENT_NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> -0.004702402729849864
+  NFORC2     posicion=ELEMENT_NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> -0.8988015146100392
+  S          posicion=INTEGRATION_POINT  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> array([ 9.52093879e-02, 1.72288104e+01, 0.00000000e+00, -1.16416493e-05])
+  PHILSM     no esta en el ODB
+  PSILSM     no esta en el ODB
+  STATUSXFEM no esta en el ODB
+  ALLSE en Assembly ASSEMBLY : ultimo valor = 0.8646920919418335  ( 2 puntos )
+.lck tras cerrar: False
+======================================================================
+ODB: grieta.odb  tamano: 96183816
+requiere actualizacion: False
+.lck antes de abrir: False
+.lck con el ODB abierto en solo lectura: False
+version de Abaqus que lo escribio: Abaqus/Standard 2024 | precision del job: SINGLE_PRECISION
+frames en Loading : 2
+salidas de campo: ['E', 'E-P', 'NFORC1', 'NFORC2', 'PHILSM', 'RF', 'S', 'S-P', 'TF', 'U', 'U-P']
+  U          posicion=NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> array([-6.72950494e-37, 7.46082481e-03])
+  RF         posicion=NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> array([0.67295049, 0. ])
+  CF         no esta en el ODB
+  TF         posicion=NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> array([0.67295049, 0. ])
+  NFORC1     posicion=ELEMENT_NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> -0.04330410176879272
+  NFORC2     posicion=ELEMENT_NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> -0.7413516865768308
+  S          posicion=INTEGRATION_POINT  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> array([ 8.76775987e-01, 1.42108016e+01, 0.00000000e+00, -1.06537232e-04])
+  PHILSM     posicion=NODAL  precision=DOUBLE_PRECISION  | data -> EXCEPCION OdbError: Data is double precision.  Use dataDouble()  | dataDouble -> -3.4028234663852886e+38
+  PSILSM     no esta en el ODB
+  STATUSXFEM no esta en el ODB
+  ALLSE en Assembly ASSEMBLY : ultimo valor = 0.7341938018798828  ( 2 puntos )
+.lck tras cerrar: False
