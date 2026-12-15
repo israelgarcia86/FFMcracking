@@ -194,6 +194,13 @@ La longitud característica $l_{ch}$ es una **escala de longitud del material**.
 
 $$l_{ch}=\frac{E'G_c}{\sigma_c^2},\qquad \gamma=\sqrt{\frac{l_{ch}}{L}}.$$
 
+**Sentido físico de $\gamma$.** Pensemos en dos placas anchas del mismo material con taladros circulares de distinto radio, sometidas a la misma tensión lejos del taladro. La tensión máxima en el borde puede ser prácticamente la misma. Lo que cambia es la distancia sobre la que se mantiene alta.
+
+- **$\gamma$ pequeño ($L\gg l_{ch}$).** El taladro es grande respecto a la escala del material. La tensión disminuye lentamente con la distancia al borde, de modo que sigue siendo alta a lo largo del tramo donde puede nacer la grieta. En este régimen, la carga de iniciación se acerca a la predicha por la tensión máxima en el borde.
+- **$\gamma$ grande ($L\ll l_{ch}$).** El taladro es pequeño respecto a la escala del material. La tensión cae rápidamente al alejarse del borde. A la carga que predice el criterio de tensión local, el pico está tan localizado que el salto finito libera poca energía para cubrir el coste de crear grieta. Hace falta una carga mayor para cumplir ambas condiciones.
+
+Así, un mismo pico de tensión puede dar cargas de iniciación distintas. $\gamma$ indica si la región de tensión elevada es amplia o estrecha respecto a la escala del material. Cuando $\gamma=1$, ambas escalas coinciden. [Fase 2, §3.1](04-fase2-generalizacion.md#31-concentradores-no-singulares).
+
 **De dónde sale.** El cociente $\sigma_c^2/E'$ tiene unidades de energía por volumen y marca la escala de energía elástica cuando la tensión alcanza la resistencia. Al dividir $G_c$, que es energía por área de grieta, por esa escala, se obtiene una longitud. $l_{ch}$ expresa así la distancia característica a la que se comparan la energía elástica disponible y el coste de crear grieta. El valor concreto de la longitud del salto $l_c$ depende además de la geometría y de la carga.
 
 Por ejemplo, en una placa ideal con tensión uniforme, el criterio tensional se alcanza cuando la tensión es $\sigma_c$. Para una grieta interior de longitud $2a$, la energía liberada (*Released Energy*) es $RE=\pi\sigma_c^2a^2/E'$ por unidad de espesor y la energía disipada (*Dissipated Energy*) es $DE=2aG_c$. Al igualarlas, se obtiene $a=(2/\pi)l_{ch}$. El coeficiente $2/\pi$ corresponde a esa geometría. [Fase 2, caso de validación 5](04-fase2-generalizacion.md#11-catálogo-de-validación).
@@ -202,7 +209,7 @@ Por ejemplo, en una placa ideal con tensión uniforme, el criterio tensional se 
 
 **Para qué se usa en el plan**
 
-- **Iniciación, Fase 2.** $\gamma$ es adimensional. Si $\gamma=1$, $l_{ch}$ coincide con $L$. Para concentradores suaves de la misma forma, con $L\gg l_{ch}$ ($\gamma$ pequeño) la carga de iniciación se acerca a la predicha por la tensión máxima en el borde. Con $L\ll l_{ch}$ ($\gamma$ grande) cobra más peso la energía necesaria para abrir la grieta. En la placa de referencia, $l_{ch}\approx 5.71\,\mathrm{mm}$ y el radio es $1\,\mathrm{mm}$, lo que da $\gamma\approx 2.39$. Esta comparación explica por qué conviene evaluar el balance energético incluso con una tensión alta en el borde. [Fase 2, §3.1](04-fase2-generalizacion.md#31-concentradores-no-singulares).
+- **Iniciación, Fase 2.** Usamos $\gamma$ para interpretar el efecto del tamaño en la iniciación. En la placa de referencia, $l_{ch}\approx 5.71\,\mathrm{mm}$ y el radio es $1\,\mathrm{mm}$, lo que da $\gamma\approx 2.39$. [Fase 2, §3.1](04-fase2-generalizacion.md#31-concentradores-no-singulares).
 - **Crecimiento, Fase 3.** Cerca de una punta existente en modo I, $l_{ch}/(2\pi)$ da una escala con la que comparar el incremento mínimo ensayado. Sirve para comprobar si la malla permite estudiar incrementos lo bastante cortos como para aproximar el límite de Griffith. [Fase 3, §4.2](05-fase3-crecimiento-de-grieta.md#42-el-criterio-acoplado-sobre-una-grieta-existente).
 - **Trayectoria con *phase field*, Fase 4.** $l_{ch}$ se usa como referencia para calibrar la longitud interna $\ell$ de AT1 y AT2 frente a la resistencia a tracción del caso uniaxial de referencia. [Fase 4, §4.6](06-fase4-phase-field.md#46-la-longitud-ell-fija-la-resistencia).
 
