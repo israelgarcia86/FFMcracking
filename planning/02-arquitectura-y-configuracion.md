@@ -6,19 +6,30 @@ Este documento fija el diseño transversal que comparten las cuatro fases: el m�
 
 ## 1. Arquitectura actual y arquitectura objetivo
 
-Esta sección separa **cómo funciona hoy el código** (apartado 1.1) de **la arquitectura objetivo que incorpora el TFM** (apartado 1.2). Cada esquema general y cada subesquema va precedido de su explicación **paso a paso bloque a bloque** (un punto numerado por cada bloque del diagrama, incluidos los bloques de decisión), y los subesquemas aparecen en el mismo orden en que se recorren en su esquema principal. Para mantener los diagramas limpios y legibles, las cajas muestran únicamente el identificador y el nombre del módulo o paso; todo el detalle vive en el texto previo, indicando en cada bloque **qué entra**, **qué se define o calcula**, **qué sale** y **qué ocurre en detalle**.
+Esta sección separa en dos grandes bloques independientes **el código que existe hoy** ([1.1 `[ACTUAL]`](#11-actual-arquitectura-actual--cómo-funciona-hoy-ffmcracking)) y **la ampliación propuesta para el TFM** ([1.2 `[OBJETIVO]`](#12-objetivo-arquitectura-objetivo--ampliación-del-tfm-fases-1-a-4)).
+
+| Bloque | Estado | Qué cubre | Estructura |
+|---|---|---|---|
+| **1.1 `[ACTUAL]`** | Implementado hoy en `main` | `example1.py`, `example2.py`, `modOptimization.py`, `FFMcracking.py`, `modVisualization.py` | Esquema general (5 bloques) + Subesquemas **1A–1D** |
+| **1.2 `[OBJETIVO]`** | Propuesta del TFM (Fases 1 a 4) | `modConfig.py`, `minimize_cc` + `'crossing'`, `modCrackGeometry.py`, `modCriteria.py`, `modGrowth.py`, `modPhaseField.py`, `ffm-trace.json` | Esquema general (10 bloques) + Subesquemas **2A–2E** |
+| **1.3 Resumen** | Comparativa de módulos | Tabla de qué módulo existe hoy y cuál se añade en cada fase | Tabla resumen |
+
+Cada esquema general y cada subesquema va precedido de su explicación **paso a paso bloque a bloque** (un punto numerado por cada bloque del diagrama, incluidos los bloques de decisión), y los subesquemas aparecen en el mismo orden en que se recorren en su esquema principal. Para mantener los diagramas limpios y legibles, las cajas muestran únicamente el identificador y el nombre del módulo o paso; todo el detalle vive en el texto previo, indicando en cada bloque **qué entra**, **qué se define o calcula**, **qué sale** y **qué ocurre en detalle**.
 
 ---
 
-### 1.1 Arquitectura actual (cómo funciona hoy FFMcracking)
+## 1.1 [ACTUAL] Arquitectura actual — Cómo funciona hoy FFMcracking
 
-Se toma como hilo conductor el **Ejemplo 2** (`samples/sample2_OpenHoleBasicOptimLenght/example2.py`) porque engloba al Ejemplo 1:
+> [!NOTE]
+> **Qué describe este apartado.** Aquí se documenta **únicamente el comportamiento real del código que ya existe hoy en `main`**, tomando como hilo conductor el **Ejemplo 2** (`samples/sample2_OpenHoleBasicOptimLenght/example2.py`) porque engloba al Ejemplo 1. Todo lo nuevo del TFM aparece separado más abajo en el apartado **1.2 `[OBJETIVO]`**.
 
 > **Relación entre el Ejemplo 1 y el Ejemplo 2.** El **Ejemplo 1** evalúa **una sola vez** una grieta fija de longitud $L = 3.5$ desde el borde del taladro (obteniendo $t_{CC} \approx 3.9020$). El **Ejemplo 2** llama a esa **misma evaluación** dentro de un bucle de optimización para encontrar qué longitud de grieta $l_c \in [0.1, 5.0]$ produce el menor factor de carga $t_{CC}$.
 
 **Datos del problema de ejemplo:** media placa 2D elástica lineal con un taladro de radio $R = 1.0$ (`OpenHoleLongDEF-fmesh-00.inp`), espesor $1$, desplazamiento impuesto de referencia $U_2 = 0.01$ en el borde superior (`Set-3`), resistencia a tracción $\sigma_c = 70.0$, tenacidad $G_{c1} = 0.4$ (sin cortante: $\tau_c = 0.0$, $G_{c2} = 0.0$) y rango de búsqueda $L \in [0.1, 5.0]$. Las unidades son consistentes dentro del modelo (mm, MPa y N en la interpretación del plan).
 
-#### Paso a paso bloque a bloque del esquema general actual
+### Esquema general [ACTUAL]
+
+#### Paso a paso bloque a bloque (Actual · bloques 1 a 5)
 
 1. **`1. samples/example2.py` (detalle en Subesquema 1A)**
    - **Entra:** el archivo de malla `OpenHoleLongDEF-fmesh-00.inp`, las propiedades del material ($\sigma_c = 70.0$, $G_{c1} = 0.4$), el paso `Loading` y el intervalo $L \in [0.1, 5.0]$.
@@ -50,7 +61,7 @@ Se toma como hilo conductor el **Ejemplo 2** (`samples/sample2_OpenHoleBasicOpti
    - **Sale:** tres archivos PNG en `compFiles/visualization/` (`length-optimization.png`, `crack-s22.png` y `crack-opening-s22.png`).
    - **Qué ocurre en detalle:** como `FFMcracking.py` borra y sobrescribe el archivo `-EC-with.odb` en cada nueva longitud candidata, sin este módulo se perdería el modelo correspondiente al mejor resultado. Al guardar una copia inmediata cada vez que mejora `t_CC`, garantiza que al final del bucle las imágenes correspondan exactamente al óptimo encontrado.
 
-#### Esquema general de la arquitectura actual
+#### Diagrama general (Actual)
 
 ```mermaid
 flowchart TD
@@ -70,13 +81,13 @@ flowchart TD
 
 ---
 
-#### Subesquemas de la arquitectura actual
+---
 
-##### Subesquema 1A — Interior de un `sample` genérico actual (`example1.py` y `example2.py`)
+### Subesquema 1A [ACTUAL] — Interior de un `sample` genérico (`example1.py` y `example2.py`)
 
 Cualquier carpeta de ejemplo bajo `samples/<nombre_ejemplo>/` necesita como **mínimo**: (1) el archivo de entrada de Abaqus (`.inp`), (2) un script Python (`exampleN.py`) estructurado en tres bloques (`CONFIGURATION`, preparación/importación de `src/` y `Run the code`), y (3) ejecutarse con el directorio de trabajo fijado en esa carpeta para que `os.getcwd()` y las rutas relativas a `src/` coincidan.
 
-**Paso a paso bloque a bloque (7 bloques):**
+#### Paso a paso bloque a bloque (Subesquema 1A · 7 bloques)
 
 1. **`1A.1` Bloque `CONFIGURATION`**
    - **Entra:** los parámetros del problema editados por el usuario en la cabecera del script.
@@ -120,6 +131,8 @@ Cualquier carpeta de ejemplo bajo `samples/<nombre_ejemplo>/` necesita como **m�
    - **Sale:** la salida en terminal/`abaqus.rpy` y los PNG en `compFiles/visualization/` (`crack-s22.png`, `crack-opening-s22.png` y, en el Ejemplo 2, también `length-optimization.png`).
    - **Qué ocurre en detalle:** cierra el ciclo entregando tanto los números reproducibles en texto como las figuras automáticas de tensiones y convergencia de la búsqueda.
 
+#### Diagrama (Subesquema 1A)
+
 ```mermaid
 flowchart TD
     D1["1A.1 Bloque CONFIGURATION"] --> D2["1A.2 Comprobación src/ e importaciones"]
@@ -131,9 +144,11 @@ flowchart TD
     D6 --> D7
 ```
 
-##### Subesquema 1B — Interior de `src/modOptimization.py` (`bayesian_optimization`)
+---
 
-**Paso a paso bloque a bloque (9 bloques):**
+### Subesquema 1B [ACTUAL] — Interior de `src/modOptimization.py` (`bayesian_optimization`)
+
+#### Paso a paso bloque a bloque (Subesquema 1B · 9 bloques)
 
 1. **`1B.1` Sorteo inicial**
    - **Entra:** `bounds = (0.1, 5.0)` y `n_initial = 5`.
@@ -189,6 +204,8 @@ flowchart TD
    - **Sale:** `(best_x, best_y, x_train, y_train)` hacia `example2.py`.
    - **Qué ocurre en detalle:** devuelve el mejor punto observado entre los 15 candidatos reales (nunca un punto interpolado por el GP), junto con todas las parejas evaluadas para poder imprimirlas y dibujarlas.
 
+#### Diagrama (Subesquema 1B)
+
 ```mermaid
 flowchart TD
     A["1B.1 Sorteo inicial"] --> B["1B.2 Evaluación inicial"]
@@ -202,9 +219,11 @@ flowchart TD
     H -->|"no"| I["1B.9 Retorno de resultado"]
 ```
 
-##### Subesquema 1C — Interior de `src/FFMcracking.py` (`Compute_crit_factor_FFM`)
+---
 
-**Paso a paso bloque a bloque (10 bloques):**
+### Subesquema 1C [ACTUAL] — Interior de `src/FFMcracking.py` (`Compute_crit_factor_FFM`)
+
+#### Paso a paso bloque a bloque (Subesquema 1C · 10 bloques)
 
 1. **`1C.1` Preparación y caché del modelo sano**
    - **Entra:** `CrackFFM` (coordenadas de la grieta) y `OriginalModel` (rutas, paso `Loading`, material).
@@ -266,6 +285,8 @@ flowchart TD
     - **Sale:** la lista `[crit_mult_CC, crit_mult_SC, crit_mult_EC]` hacia `objective(L)`.
     - **Qué ocurre en detalle:** el criterio acoplado exige que ambos criterios se cumplan simultáneamente, por lo que manda el mayor de los dos factores. Cerrar los ODB y `mdb` evita dejar archivos `.lck` bloqueando futuros trabajos.
 
+#### Diagrama (Subesquema 1C)
+
 ```mermaid
 flowchart TD
     subgraph S1["Etapa 1 · Criterio tensional"]
@@ -289,9 +310,11 @@ flowchart TD
     S2 --> C1["1C.10 t_CC = max y cierre"]
 ```
 
-##### Subesquema 1D — Interior de `src/modVisualization.py` (`CrackResults`)
+---
 
-**Paso a paso bloque a bloque (8 bloques):**
+### Subesquema 1D [ACTUAL] — Interior de `src/modVisualization.py` (`CrackResults`)
+
+#### Paso a paso bloque a bloque (Subesquema 1D · 8 bloques)
 
 1. **`1D.1` Recepción en `save_if_best(t_CC)`**
    - **Entra:** el factor acoplado `t_CC` recién devuelto por `Compute_crit_factor_FFM` y la ruta de `-EC-with.odb`.
@@ -341,6 +364,8 @@ flowchart TD
    - **Sale:** los archivos `crack-s22.png` y `crack-opening-s22.png`.
    - **Qué ocurre en detalle:** bajo el desplazamiento nominal de `0.01`, la apertura de la grieta sería casi imperceptible a escala real; el factor de escala `150.0` sólo amplifica visualmente la deformada para comprobar que la grieta XFEM se ha abierto correctamente.
 
+#### Diagrama (Subesquema 1D)
+
 ```mermaid
 flowchart TD
     subgraph R1["save_if_best"]
@@ -358,16 +383,23 @@ flowchart TD
 
 ---
 
-### 1.2 Arquitectura objetivo (lo que añade el TFM)
+## 1.2 [OBJETIVO] Arquitectura objetivo — Ampliación del TFM (Fases 1 a 4)
 
-La nueva arquitectura mantiene las capas existentes y **no reescribe el núcleo ni la optimización bayesiana actual**: añade módulos independientes para que cada fase del TFM se active mediante banderas de configuración. Según el problema que se quiera resolver, el flujo recorre unas piezas u otras:
+> [!IMPORTANT]
+> **Qué describe este apartado.** Aquí se documenta **la arquitectura propuesta para el TFM** (aún no integrada en `main`). Mantiene las capas actuales y **no reescribe el núcleo ni la optimización bayesiana actual**: añade módulos independientes para que cada fase del TFM se active mediante banderas de configuración.
+
+### Esquema general [OBJETIVO]
+
+#### Casos de uso (Fases 1 a 4)
+
+Según el problema que se quiera resolver, el flujo recorre unas piezas u otras:
 
 - **Caso A (Fase 1 · optimización 1D con `'crossing'`):** placa con taladro ($L \in [0.1, 5.0]$) cambiando `FFMConfig(OPTIMIZER='crossing')`. No usa las extensiones de Fases 3–4 ni la geometría multiparámetro: pasa directo de `modConfig` a `minimize_cc` y reduce las ~15 evaluaciones a ~8 análisis con grieta en el modelo semianalítico.
 - **Caso B (Fase 2 · geometrías generales y criterios intercambiables):** entalla o taladro con ángulo $\theta$ o inicio $s$ desconocidos, o grieta de varios tramos con `STRESS_CRITERION='average'` y `OPTIMIZER='nested'`. Activa `modCrackGeometry.py` y `modCriteria.py`.
 - **Caso C (Fase 3 · crecimiento incremental):** a partir de una grieta iniciada (p. ej. $l_c \approx 2.03$, $t_c \approx 3.74$), `modGrowth.py` consolida cada avance y busca el siguiente $\Delta a$ hasta parada o límite de ligamento.
 - **Caso D (Fase 4 · forma con *phase field*):** pieza asimétrica o bajo carga mixta donde `modPhaseField.py` extrae la trayectoria $\Gamma(s)$ desde un campo de daño $d$ externo/UMAT (o tensiones principales) y la entrega como familia de prefijos para evaluar el salto con FFM.
 
-#### Paso a paso bloque a bloque del esquema general objetivo
+#### Paso a paso bloque a bloque (Objetivo · bloques 1 a 10)
 
 1. **`1. samples/exampleN.py` (detalle en Subesquema 2A)**
    - **Entra:** el `.inp`, propiedades ($\sigma_c$, $G_{c1}$, $\tau_c$, $G_{c2}$), límites del diseño (p. ej. `(0.1, 5.0)` en 1D o `[(θ_min, θ_max), (L_min, L_max)]` en 2D) y las banderas que el usuario quiera sobrescribir (p. ej. `OPTIMIZER='crossing'`).
@@ -429,7 +461,7 @@ La nueva arquitectura mantiene las capas existentes y **no reescribe el núcleo 
     - **Sale:** las imágenes PNG finales y `ffm-trace.json` (válido para repetir optimizadores sin Abaqus).
     - **Qué ocurre en detalle:** la traza JSON registra cada petición, acierto de caché, energía con su signo y motivo de parada, permitiendo generar gráficas para la memoria o ensayar nuevas estrategias de optimización offline sin consumir licencia de Abaqus.
 
-#### Esquema general de la arquitectura objetivo
+#### Diagrama general (Objetivo)
 
 ```mermaid
 flowchart TD
@@ -465,13 +497,13 @@ flowchart TD
 
 ---
 
-#### Subesquemas de la arquitectura objetivo
+---
 
-##### Subesquema 2A — Interior de un `sample` genérico en la arquitectura objetivo (`exampleN.py`)
+### Subesquema 2A [OBJETIVO] — Interior de un `sample` genérico (`exampleN.py`)
 
 En la arquitectura objetivo, cualquier `sample` nuevo conserva la misma estructura mínima en tres partes (`CONFIGURATION`, comprobación de `src/` e importaciones, y ejecución) y cubre tanto casos de grieta fija (equivalentes al Ejemplo 1) como búsquedas de longitud/parámetros (Ejemplo 2 y Fases 2–4), pero **separa el arranque sin grieta** y **delega la selección del mejor ODB en `minimize_cc`**.
 
-**Paso a paso bloque a bloque (8 bloques):**
+#### Paso a paso bloque a bloque (Subesquema 2A · 8 bloques)
 
 1. **`2A.1` Bloque `CONFIGURATION`**
    - **Entra:** las opciones de entrada del caso definidas por el usuario.
@@ -521,6 +553,8 @@ En la arquitectura objetivo, cualquier `sample` nuevo conserva la misma estructu
    - **Sale:** el resumen en consola y las figuras PNG finales (con el punto ganador devuelto marcado explícitamente).
    - **Qué ocurre en detalle:** si `result.x` difiere del menor factor observado (por ejemplo, al activar $\eta > 0$ en `'crossing'`), `show` marca la candidata realmente devuelta y el mapa de tensiones corresponde exactamente al ODB guardado por `on_best`.
 
+#### Diagrama (Subesquema 2A)
+
 ```mermaid
 flowchart TD
     A1["2A.1 Bloque CONFIGURATION"] --> A2["2A.2 Comprobación src/ e importaciones"]
@@ -533,9 +567,11 @@ flowchart TD
     A7 --> A8
 ```
 
-##### Subesquema 2B — Crecimiento incremental y trayectoria *phase field* (`3. modPhaseField.py` y `4. modGrowth.py`)
+---
 
-**Paso a paso bloque a bloque (11 bloques):**
+### Subesquema 2B [OBJETIVO] — Extensiones: `modPhaseField.py` y `modGrowth.py` (Fases 3 y 4)
+
+#### Paso a paso bloque a bloque (Subesquema 2B · 11 bloques)
 
 1. **`2B.1` Origen de trayectoria (`modPhaseField.py`)**
    - **Entra:** `PATH_GENERATOR` (`'principal_stress'` o `'phase_field'`), el ODB sano o el campo de daño $d(x, y)$ calculado fuera de `src/` (vía UMAT o FEniCSx).
@@ -603,6 +639,8 @@ flowchart TD
     - **Sale:** las figuras y registros finales de la Fase 3.
     - **Qué ocurre en detalle:** permite contrastar la curva carga–longitud obtenida por el bucle FFM frente a la propagación propia de Abaqus/Standard.
 
+#### Diagrama (Subesquema 2B)
+
 ```mermaid
 flowchart TD
     subgraph P4["Fase 4 · modPhaseField.py"]
@@ -624,9 +662,11 @@ flowchart TD
     P3 --> G1
 ```
 
-##### Subesquema 2C — Configuración, envoltorio y estrategia `'crossing'` (`2. modConfig.py` + `5. modOptimization.py`)
+---
 
-**Paso a paso bloque a bloque (10 bloques):**
+### Subesquema 2C [OBJETIVO] — Configuración y optimización: `modConfig.py` + `modOptimization.py`
+
+#### Paso a paso bloque a bloque (Subesquema 2C · 10 bloques)
 
 1. **`2C.1` Validación de `FFMConfig`**
    - **Entra:** las constantes de `src/modConfig.py` y las sobrescrituras del usuario (p. ej. `OPTIMIZER='crossing'`).
@@ -688,6 +728,8 @@ flowchart TD
     - **Sale:** `OptimizationResult` hacia `exampleN.py` y la visualización.
     - **Qué ocurre en detalle:** expone además los métodos `lengths()` y `factors()` para mantener compatibilidad directa con `CrackResults.show`, permitiendo marcar en la gráfica exactamente la candidata devuelta.
 
+#### Diagrama (Subesquema 2C)
+
 ```mermaid
 flowchart TD
     A["2C.1 FFMConfig"] --> B["2C.2 ensure_uncracked_job + stress_profile"]
@@ -703,9 +745,11 @@ flowchart TD
     F --> G
 ```
 
-##### Subesquema 2D — Geometría y criterios intercambiables (`6. modCrackGeometry.py` + `7. FFMcracking.py` + `8. modCriteria.py`)
+---
 
-**Paso a paso bloque a bloque (7 bloques):**
+### Subesquema 2D [OBJETIVO] — Evaluación: `modCrackGeometry.py` + `FFMcracking.py` + `modCriteria.py`
+
+#### Paso a paso bloque a bloque (Subesquema 2D · 7 bloques)
 
 1. **`2D.1` Parámetros de diseño**
    - **Entra:** el vector candidato `x` generado por `minimize_cc` (p. ej. `L`, `(θ, L)`, `(s, θ, L)` o arco `s`).
@@ -749,6 +793,8 @@ flowchart TD
    - **Sale:** `[t_CC, t_SC, t_EC]` y `details` hacia `minimize_cc`.
    - **Qué ocurre en detalle:** mantiene la firma de retorno de tres factores compatible con los ejemplos existentes, pero añade el diccionario opcional `details` para que la traza JSON y las cotas por celdas de `'crossing'` conozcan $RE$, $DE$ y la longitud efectiva medida.
 
+#### Diagrama (Subesquema 2D)
+
 ```mermaid
 flowchart TD
     A["2D.1 Parámetros de diseño"] --> B["2D.2 modCrackGeometry.py"]
@@ -760,9 +806,11 @@ flowchart TD
     F --> G
 ```
 
-##### Subesquema 2E — Salidas: `10. src/modVisualization.py + ffm-trace.json`
+---
 
-**Paso a paso bloque a bloque (7 bloques):**
+### Subesquema 2E [OBJETIVO] — Salidas: `modVisualization.py` + `ffm-trace.json`
+
+#### Paso a paso bloque a bloque (Subesquema 2E · 7 bloques)
 
 1. **`2E.1` Registro en `ffm-trace.json`**
    - **Entra:** cada evento de evaluación (`index`, `x`, `source`, `status`, `[t_CC, t_SC, t_EC]`, `details`), la configuración efectiva `config.as_dict()` y `counters`.
@@ -806,6 +854,8 @@ flowchart TD
    - **Sale:** las figuras de la búsqueda (sin mapas ODB) o resultados comparativos offline.
    - **Qué ocurre en detalle:** permite seguir validando y comparando optimizadores o dibujando figuras incluso cuando no hay licencia de Abaqus disponible.
 
+#### Diagrama (Subesquema 2E)
+
 ```mermaid
 flowchart TD
     O1["2E.1 Registro en ffm-trace.json"] --> O2["2E.2 Callback on_best"]
@@ -818,7 +868,9 @@ flowchart TD
 
 ---
 
-#### Resumen de módulos
+---
+
+### 1.3 Resumen de módulos (Actual vs. Objetivo)
 
 | Módulo | Estado | Responsabilidad | Fase |
 |---|---|---|---|
@@ -832,6 +884,8 @@ flowchart TD
 | `modPhaseField.py` | nuevo | Obtención y extracción de la trayectoria | 4 |
 
 Los nombres siguen la convención actual (`mod` + nombre). Si se aborda el issue #10 sobre PEP 8, el renombrado se hace de una vez para todos los módulos y en un pull request propio.
+
+---
 
 ## 2. Módulo de configuración
 
