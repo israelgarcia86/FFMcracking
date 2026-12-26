@@ -26,8 +26,9 @@ Sequence diagram in text:
        |
        +---> [PHASE 1: Uncracked Model]
        |     |
-       |     |-- Does <job>-without.odb exist in outRoute?
-       |     |   NO: Import .inp, create FieldOutputRequest 'EC0', submit Job '-without'
+       |     |-- Do <job>-without.odb and a matching <job>-without.key exist in outRoute?
+       |     |   NO: Delete stale '-without' files, import .inp, create FieldOutputRequest 'EC0',
+       |     |       submit Job '-without', write the .key after completion
        |     |   YES: Reuse existing .odb (Caching Strategy)
        |     |
        |     |-- Open <job>-without.odb
@@ -112,15 +113,19 @@ A key performance optimization in FFMcracking is the automatic reuse of the cont
 
 See `src/FFMcracking.py`:
 ```python
-if jobNameEC + '-without.odb' not in os.listdir(outRoute):
-    # Solves and creates the uncracked job
+keyWithout = uncracked_job_key(inpFileTotal, nameStep)
+if not is_uncracked_job_valid(odbPathWithout, keyPathWithout, keyWithout):
+    # Deletes stale '-without' files, solves the uncracked job
+    # and writes keyWithout to <job>-without.key once it completes
 ```
+
+`uncracked_job_key` is a SHA-256 hash of the `.inp` file contents and the load step name. A cached ODB is reused only if `<job>-without.key` holds the same fingerprint, so a modified model or step is solved again automatically. ODBs without a `.key` file, from earlier versions or from aborted jobs, are recomputed. Files included through `*INCLUDE` are not part of the fingerprint.
 
 Physical justification:
 Stress and displacement fields in the uncracked body depend exclusively on the original `.inp` geometry, boundary conditions, and loads. They are INDEPENDENT of candidate crack length l.
 
 Performance impact:
-In a 15-evaluation optimization, the uncracked analysis runs if the corresponding ODB does not already exist. Later evaluations can reuse it. The time saved depends on the case and on the cost of each analysis.
+In a 15-evaluation optimization, the uncracked analysis runs at most once, unless a valid ODB for the same `.inp` and step already exists. Later evaluations reuse it. The time saved depends on the case and on the cost of each analysis.
 
 ================================================================================
 3. RESOURCE AND FILE MANAGEMENT

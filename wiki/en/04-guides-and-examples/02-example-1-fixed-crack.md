@@ -20,7 +20,7 @@ The program extracts uncracked stresses, evaluates the stress criterion, runs th
 
 One Abaqus 2024 run printed approximately **3.9020**. This is a result for that configuration, not a universal value or an experimental validation. Check the model's units and inputs when interpreting it.
 
-The uncracked result in `compFiles/` may be reused. The script also removes prior files matching the cracked-job pattern in that folder. Use a separate copy of the example folder under `samples/` to preserve earlier results; use fresh output if the `.inp` or load step changes.
+The uncracked result in `compFiles/` is reused only if it was computed from the same `.inp` contents and load step; after a change, the uncracked analysis is repeated automatically. The script also removes prior files matching the cracked-job pattern in that folder. Use a separate copy of the example folder under `samples/` to preserve earlier results.
 
 ## Visualizing the result
 

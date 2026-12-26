@@ -33,12 +33,11 @@ Priority development directions based on code analysis and Garcia (2014):
 
 2.1. Level 1: Core Robustness and Refactoring
 --------------------------------------------------------------------------------
-- Intelligent Cache Invalidation:
-  Implement timestamp or hash verification for the input `.inp` file and load step name. Automatically invalidate `-without.odb` when modifications are detected.
-- Path Normalization:
-  Replace manual string concatenations with `os.path.join()` and `os.path.normpath()` for cross-platform portability.
-- Rigorous Compression Handling:
-  Enforce `min(snn) > 0` along prospective crack paths before computing pointwise stress ratios.
+- Completed: the uncracked ODB is invalidated through a hash of the `.inp` file and the load step name, solver paths are built with `os.path.join()`, the stress criterion requires `min(snn) > 0`, and the XFEM domain includes every instance. See `test/test_ffmcracking.py`.
+- Node Identification in Multi-Instance Models:
+  `extractNodesForce`, `extractNodesDesp` and `extractDespForcefromNodes` identify boundary nodes by label only. Node labels repeat across instances, so the RE evaluation must also take the instance name into account before multi-instance models are supported end to end.
+- Optimizer Robustness:
+  `bayesian_optimization` fits the Gaussian processes to the raw factors. An `inf` factor, for example from a candidate path that enters compression, should be excluded or capped before the fit.
 
 2.2. Level 2: Mixed-Mode Failure Formulations
 --------------------------------------------------------------------------------

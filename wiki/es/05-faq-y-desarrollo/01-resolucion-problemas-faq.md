@@ -17,25 +17,24 @@ Si una simulacion previa se interrumpe de forma abrupta (por ejemplo, cancelando
 Solución:
 Compruebe primero que no haya ningún trabajo o sesión de Abaqus utilizando el ODB. Solo si el bloqueo ha quedado obsoleto tras una interrupción, cierre las sesiones correspondientes y retire el archivo `.lck` concreto antes de reintentar.
 
-1.2. El multiplicador t_SC devuelve 'inf' o valores negativos
+1.2. El multiplicador t_SC devuelve 'inf'
 --------------------------------------------------------------------------------
 Sintoma:
-El criterio tensional entrega `inf` o un numero negativo no admisible.
+El criterio tensional, y por tanto el criterio acoplado, devuelve `inf`.
 
 Causas fisicas y soluciones:
-- Caso 'inf': Ocurre cuando `max(snn) <= 0`. Significa que toda la trayectoria seleccionada para la grieta se encuentra bajo compresion pura. En Modo I (apertura por traccion pura), no existe tension capaz de abrir la fisura. Verifique el sentido de las cargas aplicadas en el archivo `.inp` y la orientacion del camino.
-- Caso negativo: Ocurre cuando el camino atraviesa una zona traccionada cerca del concentrador pero penetra en una zona sometida a compresion. Como la funcion `evaluate_stress_criterion` toma el valor de `min(snn)`, si este es negativo, el cociente `sigmac / min(snn)` resulta negativo. Para solucionar este caso, acote la longitud maxima evaluada para que la grieta no sobrepase la frontera de traccion.
+- `evaluate_stress_criterion` devuelve `inf` cuando `min(snn) <= 0`: al menos un punto del camino candidato no esta traccionado. Si todo el camino esta comprimido, no existe traccion capaz de abrir una grieta en Modo I; verifique el sentido de las cargas aplicadas en el archivo `.inp` y la orientacion del camino. Si el camino empieza traccionado cerca del concentrador pero penetra en una zona comprimida, esa longitud no puede iniciarse segun el criterio puntual; acote la longitud maxima evaluada para que la grieta no sobrepase la frontera de traccion.
+- Tambien se devuelve `inf` si Abaqus no puede extraer las tensiones sobre el camino (`VisError`), por ejemplo cuando el camino queda fuera del modelo.
+- Las versiones anteriores dividian por un `min(snn)` negativo en el segundo caso y devolvian un factor negativo.
 
-1.3. Resultados obsoletos tras modificar el archivo .inp
+1.3. Recalculo del modelo sin grieta tras modificar el archivo .inp
 --------------------------------------------------------------------------------
-Sintoma:
-Se modifica la geometria, las cargas o el material en el archivo `.inp`, pero los resultados de `t_SC` no varian entre ejecuciones.
+Comportamiento:
+FFMcracking guarda una huella SHA-256 del contenido del archivo `.inp` y del nombre del paso de carga en `<jobName>-without.key`, junto a `<jobName>-without.odb` en `outRoute`. El ODB sin grieta solo se reutiliza si la huella guardada coincide. Tras cambiar la malla, la geometria, las cargas o el nombre del paso, se borran los ficheros `-without` anteriores y el job sin grieta se resuelve de nuevo.
 
-Causa:
-Debido a la estrategia de cache del modelo continuo, si el fichero `<jobName>-without.odb` ya existe en la carpeta `outRoute`, FFMcracking no vuelve a lanzar la simulacion elástica inicial y lee el ODB antiguo.
-
-Solucion:
-Cuando modifique el fichero `.inp` o el paso de carga, borre manualmente los archivos generados en `compFiles/` para forzar un calculo limpio desde cero.
+Notas:
+- La huella se escribe solo cuando el job sin grieta termina correctamente, lo que se comprueba con la linea `THE ANALYSIS HAS COMPLETED SUCCESSFULLY` del fichero `.sta`. Un ODB sin fichero `.key` coincidente, como uno generado por una version anterior o por un job abortado, se recalcula.
+- La huella cubre el propio archivo `.inp`. Los ficheros incluidos con `*INCLUDE` no se tienen en cuenta; limpie `compFiles/` despues de modificarlos.
 
 1.4. Sensibilidad numerica en el calculo de RE
 --------------------------------------------------------------------------------

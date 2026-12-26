@@ -12,7 +12,7 @@ This sample shows how the code is able to calculate the load factor predicted by
 
 To run from a terminal, first change to this example directory and execute `abaqus cae noGUI=example1.py`.
 
-An Abaqus 2024 run with the supplied example returned approximately `3.9020`. This is an example result, not a universal value or an experimental validation. The script may reuse an existing uncracked ODB and removes files matching the cracked-job pattern in `compFiles/`. Use a separate example folder under `samples/` to preserve previous results; use fresh output after changing the input model or load step.
+An Abaqus 2024 run with the supplied example returned approximately `3.9020`. This is an example result, not a universal value or an experimental validation. The script reuses an existing uncracked ODB only if it was computed from the same `.inp` contents and load step, and removes files matching the cracked-job pattern in `compFiles/`. Use a separate example folder under `samples/` to preserve previous results.
 
 ## Contributing
 

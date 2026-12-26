@@ -158,22 +158,28 @@ FFMcracking/
 6. CRITICAL TRAPS AND DEFECTS IDENTIFIED IN CODEBASE
 ================================================================================
 
-The following known defects and numerical sensitivities have been identified (refer to thesis and technical analysis):
+The following defects and numerical sensitivities have been identified (refer to thesis and technical analysis). Items 1, 2, 4 and 5 are fixed and covered by `test/test_ffmcracking.py`; keep the current behavior when editing that code.
 
-1. Compression Handling in `evaluate_stress_criterion`:
-   Current code checks `if max(snn) > 0:` but divides by `min(snn)`. If the path extends into a compressive zone, `min(snn)` is negative, producing negative load multipliers. The physical pointwise criterion requires `min(snn) > 0` throughout the initiation zone.
+1. Compression Handling in `evaluate_stress_criterion` (fixed):
+   The pointwise criterion requires `min(snn) > 0` throughout the initiation zone. The function returns `sigmac / min(snn)` only in that case and `inf` otherwise. Earlier code checked `max(snn) > 0` and returned a negative factor for paths entering compression.
 
-2. Multi-Instance Assemblies in `generate_crack`:
-   The enriched domain `crackDomain` is currently populated with elements from the last iterated instance (`elements = e1`) instead of the accumulated element list (`elements1`), causing incomplete XFEM domains in multi-instance models.
+2. Multi-Instance Assemblies in `generate_crack` (fixed):
+   The enriched domain `crackDomain` uses `elements1`, the elements of all instances that existed before the crack wire was added. `regionToolset.Region` only accepts a `MeshElementArray` (a plain Python list raises `TypeError: elements; found tuple, expecting MeshSequence`), so the instance arrays are concatenated with `+`. Earlier code used only the last iterated instance (`e1`). Boundary nodes are still identified by label only in `extractNodesForce`, `extractNodesDesp` and `extractDespForcefromNodes`; labels repeat across instances, so RE is not yet reliable for multi-instance models.
 
 3. Numerical Precision in Reciprocal Work RE:
-   For short crack lengths (l << lc), displacements and forces in the cracked state differ minimally from the uncracked state. RE is computed by subtracting nearly equal quantities. Double precision solver execution (`precision=DOUBLE_PLUS_PACK`) is essential to prevent cancellation errors.
+   For short crack lengths (l << lc), displacements and forces in the cracked state differ minimally from the uncracked state. RE is computed by subtracting nearly equal quantities, so the stored nodal results must keep full precision. The job option `explicitPrecision` (including `DOUBLE_PLUS_PACK`) applies only to Abaqus/Explicit, not to Abaqus/Standard. What controls the stored precision here is `nodalOutputPrecision=FULL` in both jobs, under which Abaqus/Standard writes nodal and element field outputs (`U`, `RF`, `TF`, `NFORC1`, `NFORC2`, `S`) in double precision (history outputs such as `ALLSE` remain single precision). In `extractDespForcefromNodes`, `U` and `RF` are read from `dataDouble`, whereas `NFORC1` and `NFORC2` are still read via `.data` (see item 7 and issue #17).
 
-4. Uncracked Model Caching Invalidation:
-   The `-without.odb` caching does not verify `.inp` timestamps or hashes. After a change to model geometry or the loading step, use a clean `compFiles/` output directory to avoid reusing stale results.
+4. Uncracked Model Caching Invalidation (fixed):
+   `uncracked_job_key` hashes the `.inp` contents and the load step name with SHA-256. The fingerprint is written to `<job>-without.key` after the uncracked job completes, as reported by `job_completed` from the `.sta` file (`job.status` did not report `COMPLETED` in a noGUI run with Abaqus 2024), and `is_uncracked_job_valid` reuses `-without.odb` only if it matches. Otherwise the old `-without` files are deleted and the job is solved again. Files included through `*INCLUDE` are not hashed.
 
-5. Path Portability:
-   File paths currently rely on string concatenations expecting trailing `/`. When updating code, migrate to `os.path.join()` and `os.path.normpath()` for cross-platform portability.
+5. Path Portability (fixed):
+   The solver builds paths with `os.path.join()`, so `inpFilePath` and `outRoute` work with or without a trailing separator. The examples pass `os.getcwd()` and `os.path.join(inpFilePath, 'compFiles')`.
+
+6. Infinite Factors in the Optimizer:
+   `bayesian_optimization` fits the Gaussian processes to the raw factors. An `inf` factor, for example from a candidate path entering compression, is not filtered before the fit.
+
+7. Boundary Nodes by Label Only and NFORC Reading (pending, #17):
+   `extractNodesForce`, `extractNodesDesp`, and `extractDespForcefromNodes` match boundary nodes by node label only instead of `(instance, label)`, which can silently mix nodes across instances and corrupt RE in multi-instance assemblies. In addition, for loaded nodes `extractDespForcefromNodes` reads `NFORC1`/`NFORC2` with `.data` (raising `OdbError` on double-precision ODB values produced under `nodalOutputPrecision=FULL`) and adds `RF` on top of `-sum(NFORC)` for nodes that have both an applied load and a non-zero prescribed displacement. Tracked in issue #17 (F0-T4).
 
 ================================================================================
 7. GRAPHIFY KNOWLEDGE GRAPH COMMANDS
@@ -219,7 +225,7 @@ Both examples were already present in the original repository. Example 1 was add
 - Abaqus/CAE and Abaqus/Standard both need license access. When using an educational license server reached over VPN, establish the VPN connection first.
 - Keep each sample folder directly under `samples/` with its script and input deck, and keep the shared `src/` package at the repository root. Both entry points derive the location of `src` from the working directory and check for `src/__init__.py`.
 - In Abaqus/CAE, save any open work and select **File → Set Work Directory**. Set the absolute path of the sample folder, then use **File → Run Script** to select `example1.py` or `example2.py`. File selection alone leaves the working directory unchanged. The solver closes the active model database. The terminal equivalent is `abaqus cae noGUI=example1.py` or `abaqus cae noGUI=example2.py` from the corresponding sample directory.
-- The jobs write `<input-stem>-EC-without.odb` and `<input-stem>-EC-with.odb` under the sample's `compFiles/`. The solver reuses the uncracked ODB by filename and replaces prior cracked-job files before each cracked solve. Use a clean copy of the sample under `samples/` when changing inputs or preserving earlier results. Numeric results appear in the Abaqus message area or terminal and can also be recorded in the session replay file `abaqus.rpy`. The `.sta` job file reports completion status and increments.
+- The jobs write `<input-stem>-EC-without.odb` and `<input-stem>-EC-with.odb` under the sample's `compFiles/`. The solver reuses the uncracked ODB only when `<input-stem>-EC-without.key` holds the SHA-256 fingerprint of the current `.inp` contents and load step; otherwise it deletes the old `-without` files and solves again. It replaces prior cracked-job files before each cracked solve. Use a clean copy of the sample under `samples/` to preserve earlier results. Numeric results appear in the Abaqus message area or terminal and can also be recorded in the session replay file `abaqus.rpy`. The `.sta` job file reports completion status and increments.
 - Python 3 rejects function-local wildcard imports with `SyntaxError: import * only allowed at module level`. The Abaqus 2024 fix in `c22107c` moved the Abaqus wildcard imports to module scope in `src/FFMcracking.py`. The old copies beside the example scripts could still be selected by a bare `import FFMcracking`. Commit `65479d3` removed those copies and made the examples import the shared modules from `src`.
 
 ================================================================================
@@ -241,4 +247,9 @@ Commit `c99f650` on `visualizacion` adds the shared Abaqus post-processor `src/m
 
 On 2026-11-21, both examples completed in Abaqus 2024 from a separate working copy of revision `65479d3`. Example 1 returned `3.9020145683789984`. Example 2 returned `3.74112289746173` at `L = 2.0303030303030307` after 15 evaluations of 11 distinct lengths. The final evaluation in that run matched the best observed one. These are reference values for that setup. The optimization starts from random points, so later runs may differ.
 
-The images from those runs were exported in Abaqus with a separate local helper, `vistas.py`. That helper is outside the repository. The runs verified the shared `src` imports and the numerical outputs before the integrated post-processor was added. As of this documentation update, running the integrated visualization at `c99f650` end to end in Abaqus remains pending.
+The images from those runs were exported in Abaqus with a separate local helper, `vistas.py`. That helper is outside the repository. The runs verified the shared `src` imports and the numerical outputs before the integrated post-processor was added.
+
+On 2026-12-04, the defect fixes of section 6 were verified in Abaqus 2024 (noGUI, educational license over VPN) from clean copies of the samples, together with the integrated visualization:
+- Example 1 returned `3.9020145683789984`, identical to the reference, and exported `crack-s22.png` and `crack-opening-s22.png`. A second run reused the uncracked ODB through its `.key` file. After changing `U2` from `0.01` to `0.02` in the copied `.inp`, the fingerprint changed, the uncracked job was solved again and the factor was `1.9510072841894992`, half the reference value as expected for proportional loading.
+- Example 2 completed 15 evaluations with a single uncracked solve and returned `3.768753961923839` at `L = 2.178787878787879`, exporting the two contour images and `length-optimization.png`. The random start explains the difference from the earlier reference run.
+- A CAE script with two meshed plate instances confirmed that the generated input deck enriches the elements of both instances.

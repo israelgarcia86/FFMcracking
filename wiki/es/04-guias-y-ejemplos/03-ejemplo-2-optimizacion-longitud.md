@@ -8,11 +8,11 @@ Conserve la carpeta del ejemplo dentro de `samples/` en el repositorio completo.
 
 ## Optimización e interpretación
 
-La función objetivo devuelve los factores acoplado, tensional y energético. El algoritmo evalúa cinco longitudes iniciales aleatorias y otras diez candidatas. Reutiliza el ODB sin grieta si ya existe; cada nueva longitud requiere un análisis con grieta. La salida incluye el mejor valor observado y los puntos evaluados.
+La función objetivo devuelve los factores acoplado, tensional y energético. El algoritmo evalúa cinco longitudes iniciales aleatorias y otras diez candidatas. El análisis sin grieta se ejecuta como máximo una vez por modelo y paso de carga; cada nueva longitud requiere un análisis con grieta. La salida incluye el mejor valor observado y los puntos evaluados.
 
 En una ejecución con Abaqus 2024 se obtuvo un factor mínimo observado de **3,7411** para `L ≈ 2,0303`. Los puntos iniciales son aleatorios; el resultado puede variar y no garantiza el mínimo global. Estas cifras describen esa ejecución, no una validación experimental. Consulte [el módulo de optimización](../03-modulos/04-modulo-optimizacion.md) para conocer el procedimiento y sus límites.
 
-Si cambia el modelo o el paso de carga, use una salida limpia o retire el ODB sin grieta anterior tras verificar que no está en uso.
+Si cambia el modelo o el paso de carga, el solver lo detecta mediante la huella guardada en `<job>-without.key` y repite el análisis sin grieta. El ODB sin grieta anterior no debe estar abierto en otra sesión de Abaqus, porque primero se elimina.
 
 ## Visualización del resultado
 

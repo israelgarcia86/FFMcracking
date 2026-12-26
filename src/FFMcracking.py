@@ -216,7 +216,10 @@ def extractStressesBetween2points(session,odbObject,point1,point2):
 def evaluate_stress_criterion(stt,snn,stn,ModelObject):
     import numpy as np
     sigmac = ModelObject.extract_sigmac()
-    if np.amax(snn) > 0:
+    # t*snn(x) >= sigmac must hold at every point of the path, which is only
+    # possible for t > 0 if the whole path is in tension (min(snn) > 0).
+    # Otherwise no positive load factor satisfies the stress criterion.
+    if np.amin(snn) > 0:
         crit_mult_SC = sigmac/np.amin(snn)
     else:
         crit_mult_SC = float('inf')
@@ -263,12 +266,17 @@ def generate_crack(crackObject,modelObject,session,regionToolset):
 
     # Defining the Cracked Domain
     a = modelObject.rootAssembly
-    elements1 = []
+    # Region() needs a MeshElementArray, so the arrays of the instances are concatenated with +
+    elements1 = None
     for nameinst in listInstances:
         e1 = a.instances[nameinst].elements
-        elements1 += e1
+        if elements1 is None:
+            elements1 = e1
+        else:
+            elements1 = elements1 + e1
 
-    crackDomain = regionToolset.Region(elements=e1)
+    # The enriched domain contains the elements of all the original instances
+    crackDomain = regionToolset.Region(elements=elements1)
 
     # Defining the Crack Location
     a = modelObject.rootAssembly
@@ -346,8 +354,36 @@ def extractStresses_crackpath(session,odbObject,CrackFFM):
 def remove_files(directory,word):
     import os
     for f in os.listdir(directory):
-        if word in f:
-            os.remove(directory + f)
+        if word in f and os.path.isfile(os.path.join(directory, f)):
+            os.remove(os.path.join(directory, f))
+
+# Fingerprint of the data that determines the results of the uncracked job
+def uncracked_job_key(inpFileTotal,nameStep):
+    import hashlib
+    h = hashlib.sha256()
+    with open(inpFileTotal, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    h.update(('\nstep=' + nameStep).encode('utf-8'))
+    return h.hexdigest()
+
+# The cached uncracked ODB is reused only if it was obtained from the same input file and step
+def is_uncracked_job_valid(odbPath,keyPath,key):
+    import os
+    if not (os.path.isfile(odbPath) and os.path.isfile(keyPath)):
+        return False
+    with open(keyPath, 'r') as f:
+        return f.read().strip() == key
+
+# Abaqus/Standard ends the status file with this line when the analysis finishes without errors.
+# The status file is used because job.status did not report COMPLETED after waitForCompletion()
+# in a noGUI run with Abaqus 2024.
+def job_completed(staPath):
+    import os
+    if not os.path.isfile(staPath):
+        return False
+    with open(staPath, 'r') as f:
+        return 'THE ANALYSIS HAS COMPLETED SUCCESSFULLY' in f.read()
 
 
 def Compute_crit_factor_FFM(CrackFFM,OriginalModel):
@@ -376,7 +412,7 @@ def Compute_crit_factor_FFM(CrackFFM,OriginalModel):
     os.chdir(OriginalModel.inpFilePath)
 
     # Total path to the original input file
-    inpFileTotal = OriginalModel.inpFilePath+OriginalModel.inpFileName
+    inpFileTotal = os.path.join(OriginalModel.inpFilePath, OriginalModel.inpFileName)
 
     # Name given to the original model
     modelName = OriginalModel.inpFileName[:-4]+'-Original'
@@ -392,7 +428,7 @@ def Compute_crit_factor_FFM(CrackFFM,OriginalModel):
 
     # Generate the output directory in case it does not exist
     if not os.path.isdir(outRoute):
-        os.mkdir(outRoute[:-1])
+        os.makedirs(outRoute)
 
     # Defining work directory
     os.chdir(outRoute)
@@ -402,7 +438,15 @@ def Compute_crit_factor_FFM(CrackFFM,OriginalModel):
     Mdb()
     session.viewports['Viewport: 1'].setValues(displayedObject=None)
 
-    if jobNameEC+'-without.odb' not in os.listdir(outRoute):
+    # Results of the uncracked model and fingerprint of the input file and step that produced them
+    odbPathWithout = os.path.join(outRoute, jobNameEC+'-without.odb')
+    keyPathWithout = os.path.join(outRoute, jobNameEC+'-without.key')
+    keyWithout = uncracked_job_key(inpFileTotal, nameStep)
+
+    if not is_uncracked_job_valid(odbPathWithout, keyPathWithout, keyWithout):
+
+        # Delete the stale results of the uncracked model, if any
+        remove_files(outRoute, jobNameEC+'-without.')
 
         # IMPORTING THE MODEL
         mdb.ModelFromInputFile(name=modelName, inputFileName=inpFileTotal)
@@ -421,8 +465,13 @@ def Compute_crit_factor_FFM(CrackFFM,OriginalModel):
         # Waiting for the job to be completed
         mdb.jobs[jobNameEC+'-without'].waitForCompletion()
 
+        # Recording the fingerprint only for a completed job, so a failed run is not reused
+        if job_completed(os.path.join(outRoute, jobNameEC+'-without.sta')):
+            with open(keyPathWithout, 'w') as f:
+                f.write(keyWithout)
+
     # Importing the results
-    odbECwithout = openOdb(outRoute+jobNameEC+'-without.odb')
+    odbECwithout = openOdb(odbPathWithout)
 
     [stt, snn, stn] = extractStresses_crackpath(session,odbECwithout,CrackFFM)
 
@@ -478,7 +527,7 @@ def Compute_crit_factor_FFM(CrackFFM,OriginalModel):
 
     # RECUPERAR NFORCE AND U EN EL ANALISIS
     # Importing the results
-    odbECwith = openOdb(outRoute+jobNameEC+'-with.odb')
+    odbECwith = openOdb(os.path.join(outRoute, jobNameEC+'-with.odb'))
 
     resultsObjectwith = odbECwith.steps[nameStep].frames[-1]
     [Ux2_BC,Uy2_BC,Fx2_BC,Fy2_BC] = extractDespForcefromNodes(resultsObjectwith,listaNodesDesp,listaNodesForce,lista_nodes_BCs)
