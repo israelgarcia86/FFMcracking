@@ -17,6 +17,7 @@ Punto 2 de la hoja de ruta: *generalizar la librería para usarla con otras geom
 | Criterio tensional intercambiable: puntual, promediado y combinado tensión–cortante | Objetivo |
 | Competencia entre una grieta y dos simétricas | Objetivo |
 | Reproducción de las predicciones lineales del grupo de Sevilla (placas de PMMA con taladro; no validación independiente) | Objetivo |
+| Menú / selector interactivo de modelo `.inp` en Abaqus/CAE (con «Ejemplo 2» por defecto y omisión automática en `noGUI`) | Objetivo |
 | Tenacidad dependiente del modo | Ampliación |
 | Tensiones residuales y carga no proporcional | Ampliación |
 | Grietas de interfase | Ampliación |
@@ -414,7 +415,8 @@ flowchart LR
     T8 -.-> T10
     T1 --> T11["F2-T11<br/>Viabilidad 3D"]
     T7M --> T12["F2-T12<br/>Documentación"]
-    T7O -.-> T12
+    T7O --> T13["F2-T13<br/>Selector interactivo .inp"]
+    T13 --> T12
 ```
 
 La ejecución de `F2-T2` y `F2-T3` sigue una secuencia acoplada: primero `FFM_Crack` y `generate_crack` (`F2-T2`, parte 1), después la lectura general de tensiones y de longitud dentro del material (`F2-T3`), y por último la reescritura de `evaluate_DE` y las pruebas colineales y geométricas (`F2-T2`, parte 2). Los casos de validación de nivel Mínimo (1 a 4, incluida la entalla en V en modo I) sólo usan el criterio puntual: dependen de F2-T4 y no de F2-T5, y desbloquean su documentación (F2-T12) sin esperar al nivel Objetivo. Las dos grietas de F2-T6 necesitan los tramos y nombres por grieta de F2-T2, la interfaz de familias de F2-T4, y alimentan el caso 9 del nivel Objetivo. La interfase de F2-T10 necesita además el criterio combinado y la tenacidad por modo.
@@ -499,8 +501,8 @@ Por qué las dos pruebas mínimas. En Abaqus, una grieta XFEM que puede propagar
 | | |
 |---|---|
 | **Para qué** | Demostrar la generalización con referencias externas |
-| **Pasos** | Dividida en **F2-T7-M** (casos 1 a 4 del apartado 11, hito H4) y **F2-T7-O** (casos 5 a 10, hito H5). Declarar antes de ejecutar cada caso la magnitud comparada, su referencia, la tolerancia propuesta y el criterio de malla. En los **casos 2 y 3** ejecutar el estudio de convergencia de tres mallas e índice GCI de [07](07-validacion-y-pruebas.md#72-convergencia-de-malla) sobre $t_c$, comprobando que la incertidumbre de búsqueda es pequeña frente a la diferencia entre mallas antes de calcular el GCI |
-| **Entregable** | Un ejemplo por caso con su referencia, estudio de tres mallas (casos 2 y 3) y veredicto |
+| **Pasos** | Dividida en **F2-T7-M** (casos 1 a 4 del apartado 11, hito H4) y **F2-T7-O** (casos 5 a 10, hito H5). Crear y archivar los archivos `.inp` de prueba (con su geometría, malla, cargas y condiciones de contorno) para cada caso nuevo del catálogo —incluidas las tres mallas de la entalla en V y el modelo multipaso/presión de `F2-T1`— con el fin de confirmar que los cambios de la generalización funcionan correctamente. Declarar antes de ejecutar cada caso la magnitud comparada, su referencia, la tolerancia propuesta y el criterio de malla. En los **casos 2 y 3** ejecutar el estudio de convergencia de tres mallas e índice GCI de [07](07-validacion-y-pruebas.md#72-convergencia-de-malla) sobre $t_c$, comprobando que la incertidumbre de búsqueda es pequeña frente a la diferencia entre mallas antes de calcular el GCI |
+| **Entregable** | Un ejemplo por caso con sus archivos `.inp` de prueba, su referencia, estudio de tres mallas (casos 2 y 3) y veredicto |
 | **Aceptación** | Cada caso emite un veredicto explícito (`cumple`, `no cumple` o `no concluyente`); ninguna explicación convierte un fallo en aceptación |
 | **Abaqus** | Sí |
 | **Confirmación** | No |
@@ -514,9 +516,20 @@ Por qué las dos pruebas mínimas. En Abaqus, una grieta XFEM que puede propagar
 | F2-T10 Interfase 2D | Malla conforme con nodos duplicados y liberación de la zona candidata | Acuerdo con Israel sobre el método y tracciones/energía de interfase de referencia |
 | F2-T11 Viabilidad 3D | Un caso de grieta plana en un sólido 3D y lista de obstáculos | Sólo como estudio, sin generalizar el código; entrega un caso 3D con una magnitud contrastada o un límite de viabilidad demostrado |
 
+### F2-T13. Menú / selector interactivo de modelo `.inp` (paso final tras la generalización)
+
+| | |
+|---|---|
+| **Para qué** | Permitir seleccionar cualquier archivo `.inp` (con su geometría, malla, cargas y condiciones de contorno definidas) desde un desplegable en Abaqus/CAE sin editar código, ejecutando el **Ejemplo 2 por defecto** si el usuario acepta la opción predeterminada |
+| **Pasos** | 1. Detectar `session.attachedToGui`. 2. En modo GUI, abrir un diálogo/desplegable nativo de Abaqus/CAE (`getInputs` o `abaqusGui` `AFXComboBox` / `AFXFileDialog`, sin dependencias externas y compatible con Python 2.7 y 3.10) que liste los `.inp` disponibles y `"Ejemplo 2 (por defecto)"`, además de `nameStep`, `sigmac`, `Gc1` y los parámetros de la grieta candidata. 3. En modo `noGUI` (`attachedToGui == False`), omitir el menú y ejecutar directamente la configuración por defecto (Ejemplo 2) para no bloquear ejecuciones por lotes ni pruebas. 4. Verificar la selección del Ejemplo 2 por defecto y de al menos un `.inp` nuevo creado en Fase 2 |
+| **Entregable** | Lanzador/selector interactivo en `samples/` (compatible con *File → Run Script* o plug-in de Abaqus/CAE) y pruebas N1/N3 |
+| **Aceptación** | En GUI selecciona y ejecuta correctamente `"Ejemplo 2 (por defecto)"` y un `.inp` distinto; en `noGUI` omite el diálogo sin error; regresión N3 del Ejemplo 2 superada |
+| **Abaqus** | Sí (GUI y `noGUI`) |
+| **Confirmación** | No (vive en la capa de aplicación `samples/`) |
+
 ### F2-T12. Documentación
 
-Wiki de fundamentos y módulos en ambos idiomas, guías de los ejemplos nuevos, hoja de ruta de la wiki, `AGENTS.md` y grafo, documentando por separado los alcances logrados de nivel Mínimo y de nivel Objetivo.
+Wiki de fundamentos y módulos en ambos idiomas, guías de los ejemplos nuevos y del selector interactivo (`F2-T13`), hoja de ruta de la wiki, `AGENTS.md` y grafo, documentando por separado los alcances logrados de nivel Mínimo y de nivel Objetivo.
 
 ## 11. Catálogo de validación
 

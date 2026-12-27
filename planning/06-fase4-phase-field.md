@@ -492,7 +492,7 @@ Esta comprobación es barata. Se adelanta a la Fase 0, dentro de la campaña de 
 |---|---|
 | **Para qué** | Tener un cálculo fiable antes de extraer nada de él |
 | **Pasos** | 0. En vía Abaqus, usar `kflagD=0, kflagH=1` como referencia y corregir `KDriFor` antes de probar separaciones (apartado 8.2). En vía `newfrac/fenicsx-fracture`, adaptar primero $w(d)=d^2$ a AT2 o documentar/validar de forma coherente AT1 con $\ell=2.14$ mm en los pasos 1–4. 1. Barra a tracción sin separación: comprobar la resistencia de la fórmula del apartado 4.6. 2. Placa con taladro sin daño: comparar tensiones y reacción con el modelo intacto. 3. Cortante elástico en tensión plana, descarga y perfil transversal de una grieta recta. 4. Placa con taladro con AT2 y $\ell=0.6$ mm (bajo unidades de [00](00-contexto-y-alcance.md), $R=1$ mm; propuesta `PATH_MIN_LENGTH = 0.5` mm): curva carga–desplazamiento y banda de daño con captura del paso 2 del apartado 7 |
-| **Entregable** | Modelo, curva y campo de daño. Nota con la ley, la reducción plana, la irreversibilidad y las condiciones de contorno del daño que usa la vía elegida |
+| **Entregable** | Archivos `.inp` de prueba (barra homogénea, cortante/descarga y placa con taladro adaptada a `CPS4T` en vía Abaqus), modelo, curva y campo de daño. Nota con la ley, la reducción plana, la irreversibilidad y las condiciones de contorno del daño que usa la vía elegida |
 | **Aceptación** | Propuestas: resistencia de la barra dentro del 5 % de la fórmula (con su módulo axial); respuesta sin daño y cortante elástico en tensión plana dentro del 1 % del modelo intacto; daño no decreciente en descarga (salvo redondeo); energía por unidad de longitud de la grieta recta dentro del 5 % de $G_c(1+h/(c_w\ell))$; banda horizontal simétrica (desviación $\lt h$). Si la variante no supera estas comprobaciones, se cambia o corrige la vía |
 | **Abaqus** | Sí, o FEniCSx según F4-T1 |
 | **Confirmación** | No |
@@ -527,7 +527,7 @@ La evaluación de candidatas comparte la extracción de nodos físicos de F0-T4 
 |---|---|
 | **Para qué** | Demostrar que se predice una forma que no se conocía de antemano |
 | **Pasos** | 1. Un caso con asimetría real y trayectoria publicada, como la placa con entalla y taladro excéntrico (Ambati y coautores, 2015: falta fijar $\sigma_c$ desde la fuente primaria o referencia experimental del mortero antes de ejecutar el criterio acoplado; apartado 10). Girar la carga sobre la placa con taladro no sirve: en una placa grande sólo gira la solución recta, y el modelo del ejemplo, con simetría en $x=0$, no admite una tracción oblicua. Si el caso tiene una grieta previa, se modela como tal. 2. Flujo completo |
-| **Entregable** | Ejemplo, figura de la trayectoria y carga crítica |
+| **Entregable** | Archivo `.inp` de prueba del caso (placa con entalla y taladro excéntrico), script de ejemplo, figura de la trayectoria y carga crítica |
 | **Aceptación** | El mínimo sobre la unión de candidatas curvas y rectas no supera al de las rectas solas: debe cumplirse siempre y sirve para comprobar la implementación. Se informa de si la candidata curva mejora a la mejor recta y en cuánto; puede no hacerlo. La trayectoria se compara con la publicada para ese caso |
 | **Abaqus** | Sí |
 | **Confirmación** | No |

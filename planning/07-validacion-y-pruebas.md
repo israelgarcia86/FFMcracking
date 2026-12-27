@@ -322,6 +322,7 @@ Los valores numéricos de los catálogos proceden de los dosieres de investigaci
 | F2-T5 Criterios intercambiables | ● | ● | | | |
 | F2-T6 Una grieta o dos | | | | ● | ● |
 | F2-T7 Casos de validación | | | | ● | ● |
+| F2-T13 Selector interactivo de `.inp` | ● | | ● | | |
 | F3-T1 Estado de referencia con grieta | ● | | ● | ● | |
 | F3-T2 Diagnóstico de estabilidad | ● | ● | | ● | |
 | F3-T3 Bucle en dirección fija | ● | ● | | | ● |
@@ -337,7 +338,7 @@ Los valores numéricos de los catálogos proceden de los dosieres de investigaci
 | F4-T6 Caso con trayectoria curva | | | | | ● |
 | F4-T7 Sensibilidad | | | | ● | |
 
-F0-T3 abre la discusión con Israel y las tareas de documentación citan la evidencia de sus resultados. F4-T1 comprueba el entorno de la vía elegida y ejecuta un ejemplo de los autores. En la vía Abaqus se incluye `abaqus verify -user_std`. Cada ampliación tiene una comprobación propia. En F2-T8 se miden por separado las componentes modales y su cierre sobre $RE$, en F2-T9 se contrasta el balance completo con deformación impuesta, y la ampliación ODB de F3-T9 exige escribir y volver a abrir un archivo real.
+F0-T3 abre la discusión con Israel y las tareas de documentación citan la evidencia de sus resultados. Todas las tareas de validación con modelos nuevos (`F0-T4`, `F2-T1`/`F2-T7`, `F3-T5`, `F4-T3`/`F4-T6`) incluyen la creación y archivo de sus archivos `.inp` de prueba (con geometría, malla, cargas y condiciones de contorno) para confirmar los cambios y alimentar el paquete de reproducibilidad. F4-T1 comprueba el entorno de la vía elegida y ejecuta un ejemplo de los autores. En la vía Abaqus se incluye `abaqus verify -user_std`. Cada ampliación tiene una comprobación propia. En F2-T8 se miden por separado las componentes modales y su cierre sobre $RE$, en F2-T9 se contrasta el balance completo con deformación impuesta, y la ampliación ODB de F3-T9 exige escribir y volver a abrir un archivo real.
 
 Cómo leer algunas filas:
 

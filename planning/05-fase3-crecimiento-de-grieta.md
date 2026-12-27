@@ -436,7 +436,7 @@ flowchart LR
 
 ### F3-T5. Validación
 
-El nivel Mínimo cubre la grieta central, la viga doble en voladizo y la placa con taladro tras F3-T3. En el nivel Objetivo, la circona requiere la regla de F3-T4. La grieta inclinada y la trayectoria curva requieren la dirección libre de F3-T8. Los casos y las magnitudes están en el apartado 10. Se usa Abaqus.
+El nivel Mínimo cubre la grieta central, la viga doble en voladizo y la placa con taladro tras F3-T3. En el nivel Objetivo, la circona requiere la regla de F3-T4. La grieta inclinada y la trayectoria curva requieren la dirección libre de F3-T8. Incluye la **creación y archivo de los archivos `.inp` de prueba** (con su geometría, malla, cargas y condiciones de contorno) para cada caso nuevo del apartado 10 con el fin de confirmar que el bucle de crecimiento funciona correctamente. Se usa Abaqus.
 
 ### F3-T6. Comparación con XFEM-VCCT de Abaqus
 
