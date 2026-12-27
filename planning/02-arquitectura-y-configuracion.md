@@ -189,69 +189,69 @@ flowchart TD
 #### Paso a paso bloque a bloque (Subesquema 1B · 9 bloques)
 
 1. **`1B.1` Sorteo inicial**
-   - **Entra:** `bounds = (0.1, 5.0)` y `n_initial = 5` (valor por defecto en la firma de `bayesian_optimization`).
+   - **Entra:** `bounds = (0.1, 5.0)` (tupla con los límites inferior y superior de longitud) y `n_initial = 5` (número de puntos iniciales aleatorios, valor por defecto en la firma de `bayesian_optimization`).
    - **Se define / calcula:** sortea 5 longitudes aleatorias iniciales distribuidas uniformemente en el intervalo.
-   - **Sale:** la lista `x_train` con las 5 longitudes de arranque.
+   - **Sale:** la lista `x_train` (vector de longitudes ya evaluadas o por evaluar en el conjunto de entrenamiento) con las 5 longitudes de arranque.
    - **Qué ocurre en detalle:** un Proceso Gaussiano necesita unas muestras iniciales repartidas por el dominio antes de poder predecir dónde puede estar el mínimo. Al usar el generador global `random` sin semilla fija, cada ejecución arranca en 5 puntos distintos (motivo por el que dos ejecuciones documentadas del Ejemplo 2 dieron resultados ligeramente distintos: `3.7411` en `L = 2.0303` frente a `3.7688` en `L = 2.1788`).
    - **Paso a paso interno:**
-     1. Ejecuta `x_train = [random.uniform(*bounds) for _ in range(n_initial)]`.
+     1. Ejecuta `x_train = [random.uniform(*bounds) for _ in range(n_initial)]` (sortea `n_initial` valores reales uniformes entre `bounds[0]` y `bounds[1]`).
      2. Obtiene 5 números reales en `[0.1, 5.0]` (por ejemplo `[0.45, 1.80, 3.50, 4.20, 2.60]`), sin ordenar y sin comprobar si dos puntos caen muy cerca entre sí.
 
 2. **`1B.2` Evaluación inicial**
-   - **Entra:** la lista `x_train` de 5 longitudes y la función `obj_func` (`objective(L)` de `example2.py`).
+   - **Entra:** la lista `x_train` (las 5 longitudes iniciales) y `obj_func` (la función objetivo recibida como argumento, es decir, `objective(L)` de `example2.py`).
    - **Se define / calcula:** evalúa el criterio acoplado en Abaqus para cada una de las 5 longitudes iniciales.
-   - **Sale:** `y_train_lists`, una lista de 5 ternas `[t_CC, t_SC, t_EC]`.
+   - **Sale:** `y_train_lists` (lista de 5 listas, donde cada elemento es la terna `[t_CC, t_SC, t_EC]` de esa longitud).
    - **Qué ocurre en detalle:** aquí se consume un tercio del presupuesto total de 15 simulaciones con grieta. La primera llamada crea además el ODB sin grieta (`-EC-without.odb`), y las cuatro siguientes lo reutilizan.
    - **Paso a paso interno:**
-     1. Ejecuta `y_train_lists = [obj_func(x) for x in x_train]`.
+     1. Ejecuta `y_train_lists = [obj_func(x) for x in x_train]`, donde `x` recorre cada longitud inicial.
      2. Cada llamada a `obj_func(x)` entra en `Compute_crit_factor_FFM` (Subesquema 1C), imprime el resultado en consola, actualiza `crack.odb` vía `save_if_best` si mejora y devuelve `[t_CC, t_SC, t_EC]`.
 
 3. **`1B.3` Separación de historiales**
-   - **Entra:** `x_train` e `y_train_lists`.
+   - **Entra:** `x_train` (longitudes iniciales) e `y_train_lists` (sus 5 ternas `[t_CC, t_SC, t_EC]`).
    - **Se define / calcula:** descompone las ternas en tres listas separadas (acoplado, tensión y energía) y localiza el mejor candidato inicial.
-   - **Sale:** `y_train` ($t_{CC}$), `y_train_f1` ($t_{SC}$), `y_train_f2` ($t_{EC}$) y la pareja `(best_x, best_y)`.
+   - **Sale:** `y_train` (lista de factores acoplados $t_{CC}$), `y_train_f1` (lista de factores tensionales $t_{SC}$), `y_train_f2` (lista de factores energéticos $t_{EC}$) y la pareja `(best_x, best_y)` (mejor longitud y menor factor $t_{CC}$ observados hasta el momento).
    - **Qué ocurre en detalle:** separar `y_train_f1` y `y_train_f2` es el rasgo central del algoritmo actual: en lugar de intentar ajustar un modelo suave al máximo $t_{CC} = \max(t_{SC}, t_{EC})$ (que tiene un pico no derivable en el cruce), guarda por separado cada rama, que sí es suave.
    - **Paso a paso interno:**
-     1. Extrae `y_train = [y_train_lists[i][0] ...]` ($t_{CC}$), `y_train_f1 = [y_train_lists[i][1] ...]` ($t_{SC}$) e `y_train_f2 = [y_train_lists[i][2] ...]` ($t_{EC}$).
-     2. Calcula `best_x = x_train[np.argmin(y_train)]` y `best_y = min(y_train)`.
+     1. Extrae `y_train = [y_train_lists[i][0] ...]` (componente 0: $t_{CC}$), `y_train_f1 = [y_train_lists[i][1] ...]` (componente 1: $t_{SC}$) e `y_train_f2 = [y_train_lists[i][2] ...]` (componente 2: $t_{EC}$).
+     2. Calcula `best_x = x_train[np.argmin(y_train)]` (longitud correspondiente al mínimo de `y_train`) y `best_y = min(y_train)` (valor de ese mínimo).
 
 4. **`1B.4` Ajuste de Procesos Gaussianos (`gaussian_process`)**
-   - **Entra:** los datos acumulados `x_train`, `y_train_f1`, `y_train_f2` y cada punto candidato `x_pred` a evaluar.
+   - **Entra:** `x_train` (longitudes ya evaluadas), `y_train_f1` (valores $t_{SC}$ observados), `y_train_f2` (valores $t_{EC}$ observados) y `x_pred` (una longitud candidata donde se quiere predecir el valor).
    - **Se define / calcula:** construye dos modelos sustitutos (Procesos Gaussianos con kernel RBF) independientes: uno para predecir $t_{SC}(x_{\text{pred}})$ y otro para $t_{EC}(x_{\text{pred}})$.
-   - **Sale:** las medias predichas `mean_f1`, `mean_f2` y sus varianzas `variance_f1`, `variance_f2`.
-   - **Qué ocurre en detalle:** toda la matemática está implementada con `math` y `numpy` (sin SciPy ni Scikit-Learn) para correr dentro de Abaqus. Como `length_scale=1.0` y `noise=1e-6` son fijos y no se filtran infinitos, si entra un `inf` (por ejemplo de un camino comprimido) se corrompen las predicciones, y si se repite un punto `x_train` la matriz `K` sólo se mantiene invertible gracias al término `noise`.
+   - **Sale:** `mean_f1`, `mean_f2` (medias predichas para $t_{SC}$ y $t_{EC}$ en `x_pred`) y `variance_f1`, `variance_f2` (varianzas o incertidumbres cuadráticas de esas predicciones).
+   - **Qué ocurre en detalle:** toda la matemática está implementada con `math` y `numpy` (sin SciPy ni Scikit-Learn) para correr dentro de Abaqus. Como `length_scale=1.0` (escala de correlación del kernel RBF) y `noise=1e-6` (término de regularización diagonal) son fijos y no se filtran infinitos, si entra un `inf` (por ejemplo de un camino comprimido) se corrompen las predicciones, y si se repite un punto `x_train` la matriz `K` sólo se mantiene invertible gracias al término `noise`.
    - **Paso a paso interno (dentro de `gaussian_process(x_train, y_train, x_pred, noise=1e-6)`):**
-     1. Construye la matriz de covarianza $n \times n$ evaluando `rbf_kernel(xi, xj, length_scale=1.0)` $= \exp\left(-\frac{(x_i - x_j)^2}{2 \cdot 1.0^2}\right)$ para todos los pares de `x_train`.
-     2. Añade regularización diagonal `K += 1e-6 * np.eye(n)` e invierte la matriz con `K_inv = np.linalg.inv(K)`.
-     3. Calcula el vector de covarianzas `k_star` entre `x_pred` y cada `xi` de `x_train`, y la autocovarianza `k_star_star = rbf_kernel(x_pred, x_pred)` ($= 1.0$).
-     4. Obtiene la media predictiva `mean = k_star · (K_inv · y_train)` y la varianza `variance = max(0, k_star_star - k_star · (K_inv · k_star))`.
+     1. Sea `n = len(x_train)` (número de puntos evaluados hasta ese instante). Construye la matriz de covarianza `K` ($n \times n$) evaluando `rbf_kernel(xi, xj, length_scale=1.0)` $= \exp\left(-\frac{(x_i - x_j)^2}{2 \cdot 1.0^2}\right)$ (mide la similitud entre dos longitudes `xi`, `xj`) para todos los pares de `x_train`.
+     2. Añade regularización diagonal `K += noise * np.eye(n)` (con `noise = 1e-6` y `np.eye(n)` la matriz identidad $n \times n$) e invierte la matriz obteniendo `K_inv = np.linalg.inv(K)`.
+     3. Calcula `k_star` (vector de covarianzas entre el punto a predecir `x_pred` y cada `xi` de `x_train`) y `k_star_star = rbf_kernel(x_pred, x_pred)` (autocovarianza del punto consigo mismo, igual a `1.0`).
+     4. Obtiene la media predictiva `mean = k_star · (K_inv · y_train)` y la varianza predictiva `variance = max(0, k_star_star - k_star · (K_inv · k_star))` (acotada a $\ge 0$ frente a redondeos).
      5. Esto se ejecuta dos veces por cada candidato `x_pred`: una con `y_train_f1` ($t_{SC}$) y otra con `y_train_f2` ($t_{EC}$).
 
 5. **`1B.5` Cálculo de *Expected Improvement* (`expected_improvement`)**
-   - **Entra:** una rejilla `x_candidates = np.linspace(0.1, 5.0, 100)`, las predicciones de los dos GP y el mejor valor actual `best_y`.
+   - **Entra:** `x_candidates = np.linspace(0.1, 5.0, 100)` (rejilla fija de 100 longitudes candidatas equidistantes en el intervalo), las predicciones de los dos GP y `best_y` (mejor $t_{CC}$ conocido).
    - **Se define / calcula:** combina ambos GP en una media y desviación efectivas del criterio acoplado y puntúa cuánto se espera mejorar `best_y` en cada uno de los 100 candidatos.
-   - **Sale:** la lista `ei_values` con 100 puntuaciones de mejora esperada.
-   - **Qué ocurre en detalle:** la función de adquisición EI balancea **explotación** (probar longitudes donde $\mu$ predicho es menor que `best_y`, cerca del cruce) y **exploración** (probar longitudes con gran incertidumbre $\sigma$ donde aún no se ha evaluado). El margen `xi = 0.01` empuja ligeramente hacia la exploración.
+   - **Sale:** `ei_values` (lista de 100 puntuaciones de mejora esperada, una por cada punto de `x_candidates`).
+   - **Qué ocurre en detalle:** la función de adquisición EI balancea **explotación** (probar longitudes donde `mean` predicho es menor que `best_y`, cerca del cruce) y **exploración** (probar longitudes con gran incertidumbre `std_dev` donde aún no se ha evaluado). El parámetro `xi = 0.01` (margen mínimo de mejora exigida) empuja ligeramente hacia la exploración.
    - **Paso a paso interno (para cada `x_pred` de los 100 puntos de `x_candidates`):**
-     1. Obtiene `(mean_f1, variance_f1)` y `(mean_f2, variance_f2)` llamando a `gaussian_process`, y calcula `std_dev_f1 = sqrt(variance_f1)` y `std_dev_f2 = sqrt(variance_f2)`.
-     2. Combina las medias como `mean = max(mean_f1, mean_f2)`.
-     3. Calcula la cota inferior combinada `low_conf_interval = max(mean_f1 - std_dev_f1, mean_f2 - std_dev_f2)` y define la desviación efectiva `std_dev = |mean - low_conf_interval|`.
-     4. Calcula la mejora estandarizada `z = (best_y - mean - 0.01) / std_dev` (o `0` si `std_dev == 0`).
-     5. Evalúa `ei = (best_y - mean - 0.01) * norm_cdf(z) + std_dev * norm_pdf(z)` usando las funciones propias `norm_pdf` y `norm_cdf` (basada en `math.erf`).
+     1. Obtiene `(mean_f1, variance_f1)` y `(mean_f2, variance_f2)` llamando a `gaussian_process`, y calcula las desviaciones típicas `std_dev_f1 = sqrt(variance_f1)` y `std_dev_f2 = sqrt(variance_f2)`.
+     2. Combina las medias como `mean = max(mean_f1, mean_f2)` (estimación del factor acoplado $t_{CC}$).
+     3. Calcula `low_conf_interval = max(mean_f1 - std_dev_f1, mean_f2 - std_dev_f2)` (cota inferior a una desviación típica de la combinación) y define la desviación efectiva `std_dev = |mean - low_conf_interval|`.
+     4. Calcula `z = (best_y - mean - xi) / std_dev` (mejora esperada estandarizada en unidades de desviación típica, con `xi = 0.01`; vale `0` si `std_dev == 0`).
+     5. Evalúa `ei = (best_y - mean - xi) * norm_cdf(z) + std_dev * norm_pdf(z)` (valor escalar de *Expected Improvement*) usando las funciones propias `norm_pdf` (densidad normal estándar) y `norm_cdf` (función de distribución acumulada normal estándar, basada en `math.erf`).
 
 6. **`1B.6` Selección y evaluación del siguiente candidato**
-   - **Entra:** `x_candidates` (100 longitudes con paso $\approx 0.0495$ en `[0.1, 5.0]`), `ei_values` y `obj_func`.
+   - **Entra:** `x_candidates` (las 100 longitudes de la rejilla, con paso $\approx 0.0495$ en `[0.1, 5.0]`), `ei_values` (sus 100 puntuaciones EI) y `obj_func` (`objective(L)`).
    - **Se define / calcula:** selecciona la longitud de la rejilla con mayor EI y ejecuta el análisis real en Abaqus para esa longitud.
-   - **Sale:** `next_x` y su evaluación real `[next_y, next_y_f1, next_y_f2]`.
+   - **Sale:** `next_x` (longitud seleccionada) y `[next_y, next_y_f1, next_y_f2]` (factores reales $t_{CC}$, $t_{SC}$ y $t_{EC}$ calculados en Abaqus para `next_x`).
    - **Qué ocurre en detalle:** como la rejilla de 100 puntos es fija y el algoritmo actual no tiene caché ni excluye puntos ya evaluados, si el máximo de EI recae sobre una longitud ya probada, se vuelve a lanzar Abaqus para el mismo caso (en la ejecución de referencia de 15 evaluaciones, 4 fueron repeticiones y sólo se evaluaron 11 longitudes distintas).
    - **Paso a paso interno:**
-     1. Toma `next_x = x_candidates[np.argmax(ei_values)]`.
+     1. Toma `next_x = x_candidates[np.argmax(ei_values)]` (candidato cuya puntuación EI es máxima).
      2. Llama a `[next_y, next_y_f1, next_y_f2] = obj_func(next_x)` (disparando `Compute_crit_factor_FFM` y `save_if_best`).
 
 7. **`1B.7` Actualización del historial**
-   - **Entra:** `next_x`, `[next_y, next_y_f1, next_y_f2]`, las cuatro listas de entrenamiento y `(best_x, best_y)`.
+   - **Entra:** `next_x` (longitud evaluada), `[next_y, next_y_f1, next_y_f2]` (sus factores), las cuatro listas de entrenamiento (`x_train`, `y_train`, `y_train_f1`, `y_train_f2`) y `(best_x, best_y)`.
    - **Se define / calcula:** añade el nuevo punto al conjunto de entrenamiento y actualiza el mejor resultado si hay mejora estricta.
-   - **Sale:** historiales con un elemento más y `(best_x, best_y)` actualizado.
+   - **Sale:** las cuatro listas con un elemento más y `(best_x, best_y)` actualizado.
    - **Qué ocurre en detalle:** exigir mejora estricta (`next_y < best_y`) garantiza que, en caso de empate, `bayesian_optimization` y `CrackResults.save_if_best` coincidan y conserven ambos la primera evaluación que obtuvo ese valor.
    - **Paso a paso interno:**
      1. Ejecuta `x_train.append(next_x)`, `y_train_f1.append(next_y_f1)`, `y_train_f2.append(next_y_f2)` y `y_train.append(next_y)`.
@@ -267,7 +267,7 @@ flowchart TD
      2. Si aún no ha alcanzado `n_iterations`, genera de nuevo `x_candidates` y repite `1B.4`–`1B.7`; si ya alcanzó 10, sale del bucle.
 
 9. **`1B.9` Retorno del resultado**
-   - **Entra:** `best_x`, `best_y`, `x_train` e `y_train` (con 15 elementos cada lista).
+   - **Entra:** `best_x` (mejor longitud), `best_y` (menor factor $t_{CC}$), `x_train` (las 15 longitudes) e `y_train` (los 15 factores $t_{CC}$).
    - **Se define / calcula:** devuelve directamente las cuatro variables sin posprocesarlas ni filtrar repetidos.
    - **Sale:** la tupla `(best_x, best_y, x_train, y_train)` hacia `example2.py`.
    - **Qué ocurre en detalle:** el resultado devuelto es siempre una longitud **realmente evaluada en Abaqus** (nunca un mínimo interpolado por los Procesos Gaussianos). En la ejecución de referencia devolvió `best_x = 2.030303...` y `best_y = 3.741122...`.
@@ -293,70 +293,135 @@ flowchart TD
 
 ### Subesquema 1C [ACTUAL] — Interior de `src/FFMcracking.py` (`Compute_crit_factor_FFM`)
 
+En `Compute_crit_factor_FFM` se ejecutan **dos simulaciones** de Abaqus/Standard, y aunque el primer archivo lleve `-EC` en el nombre (`-EC-without.odb`) por convención heredada, **sí se calcula el criterio tensional** dentro de este módulo: el cálculo sin grieta se aprovecha primero para evaluar $t_{SC}$ (`1C.3`–`1C.4`) y después como estado 1 sano en el balance energético de Betti (`1C.5`–`1C.9`). Los resultados guardados en cada `.odb` proceden de `variable=PRESELECT` en el `.inp` y de la petición adicional `FieldOutputRequest('EC0', variables=('U','TF','NFORC','RF','CDISP','CSTRESS','CF','PHILSM'))`:
+
+| Simulación / ODB | Variable guardada | Qué es | Para qué la usa FFMcracking |
+| :--- | :--- | :--- | :--- |
+| **1. Modelo sano** (`-EC-without.odb`, sin grieta) | **`S`** (`S11`, `S22`, `S12`) | Tensor de tensiones en puntos de integración | Se rota al sistema local de la grieta (`CSYS-1`) y se muestrea en 100 puntos (`Path-1`). **`S22` ($\sigma_{nn}$, tensión normal a la grieta) sirve para calcular el criterio tensional $t_{SC}$** (`1C.3`–`1C.4`). `S11` (`stt`) y `S12` (`stn`) también se extraen, aunque hoy `evaluate_stress_criterion` sólo usa `snn`. |
+| **1. Modelo sano** (`-EC-without.odb`) | **`U`** (`U1`, `U2`) | Desplazamientos nodales | Da el estado 1 (sano) `(Ux1_BC, Uy1_BC)` en los nodos con condiciones de contorno para el **teorema de Betti** (`1C.5`). |
+| **1. Modelo sano** (`-EC-without.odb`) | **`RF`** | Fuerzas de reacción en nodos con desplazamiento impuesto | Da `(Fx1_BC, Fy1_BC)` en nodos de `listaNodesDesp` (en los Ejemplos 1 y 2: `Set-1`, `Set-2`, `Set-3`) para **Betti** (`1C.5`). |
+| **1. Modelo sano** (`-EC-without.odb`) | **`NFORC`** (`NFORC1`, `NFORC2`) | Fuerzas nodales equivalentes | Sólo se usa si el modelo tiene cargas en fuerza (`listaNodesForce`) para completar `(Fx1_BC, Fy1_BC)`. En los Ejemplos 1 y 2 está vacía y no interviene. |
+| **2. Modelo agrietado** (`-EC-with.odb`, con grieta XFEM) | **`U`** (`U1`, `U2`) | Desplazamientos nodales con grieta | Da el estado 2 (agrietado) `(Ux2_BC, Uy2_BC)` para **Betti** (`1C.8`) y la geometría deformada para la figura `crack-opening-s22.png` (`1D.8`). |
+| **2. Modelo agrietado** (`-EC-with.odb`) | **`RF`** y **`NFORC`** | Reacciones y fuerzas nodales con grieta | Dan `(Fx2_BC, Fy2_BC)` del estado 2 para **Betti** (`1C.8`). Con `(U1, F1)` y `(U2, F2)` se obtiene la energía liberada `RE`. |
+| **2. Modelo agrietado** (`-EC-with.odb`) | **`S`** (`S11`, `S22`) | Tensiones con grieta | `evaluate_DE` (`1C.8`) lee `S11` sobre `Path-1` con `TRUE_DISTANCE` sólo para **medir la longitud efectiva de grieta `cracklength`** dentro del sólido (y calcular $DE = G_{c1} \cdot l$). Además, `modVisualization.py` (`1D.7`–`1D.8`) lee **`S22`** para pintar los mapas `crack-s22.png` y `crack-opening-s22.png`. |
+| **Ambas** (diagnóstico / no leídas por Python) | **`PHILSM`** | Función *level-set* de la grieta XFEM | Permite ver en Abaqus/CAE qué elementos corta la grieta; el script Python no la lee. |
+| **Ambas** (diagnóstico / no leídas por Python) | **`TF`, `CDISP`, `CSTRESS`, `CF`** | Fuerza total nodal y variables de contacto | Se piden en `EC0` por compatibilidad/diagnóstico en modelos con contacto o inspección manual, pero `FFMcracking.py` no las lee en los cálculos actuales. |
+
 #### Paso a paso bloque a bloque (Subesquema 1C · 10 bloques)
 
 1. **`1C.1` Preparación y caché del modelo sano**
-   - **Entra:** `CrackFFM` (coordenadas de la grieta) y `OriginalModel` (rutas, paso `Loading`, material).
+   - **Entra:** `CrackFFM` (objeto `FFM_Crack` con `tips_coordinates`, los extremos 3D de la grieta candidata) y `OriginalModel` (objeto `FFM_InputModel` con rutas, paso `Loading` y material).
    - **Se define / calcula:** cierra cualquier `mdb` abierto, crea `compFiles/` si no existe, cambia el directorio de trabajo a `outRoute`, abre `Mdb()` y comprueba si existe `OpenHoleLongDEF-fmesh-00-EC-without.odb`.
    - **Sale:** la decisión de lanzar el job sin grieta (1.ª llamada) o reutilizar el ODB existente (llamadas 2 a 15).
    - **Qué ocurre en detalle:** esta comprobación ahorra resolver la placa intacta 14 veces, pero en el código actual sólo mira el nombre del archivo: si el usuario edita el `.inp` sin vaciar `compFiles/`, reutilizaría resultados antiguos (defecto corregido en F0-T1 mediante huella SHA-256).
+   - **Paso a paso interno:**
+     1. Ejecuta `mdb.close()` para cerrar cualquier base de datos de modelos previa abierta en Abaqus/CAE.
+     2. Cambia al directorio de entrada `os.chdir(OriginalModel.inpFilePath)` y construye: `inpFileTotal = OriginalModel.inpFilePath + OriginalModel.inpFileName` (ruta completa al `.inp`), `modelName = OriginalModel.inpFileName[:-4] + '-Original'` (nombre del modelo en `mdb`, quitando `.inp`), `jobNameEC = OriginalModel.inpFileName[:-4] + '-EC'` (prefijo común de los jobs), `nameStep = OriginalModel.nameStep` (`'Loading'`, nombre del paso de carga) y `outRoute = OriginalModel.outRoute` (carpeta `compFiles/`).
+     3. Si `outRoute` no existe (`not os.path.isdir(outRoute)`), la crea con `os.mkdir(outRoute[:-1])` y cambia el directorio de trabajo allí (`os.chdir(outRoute)`).
+     4. Pone la vista de pieza en representación de referencia, inicializa una base de datos vacía `Mdb()` y limpia el visor (`displayedObject=None`).
+     5. Comprueba `if jobNameEC + '-without.odb' not in os.listdir(outRoute):`: si falta el ODB sano pasa a `1C.2`; si ya existe, salta directo a abrirlo con `openOdb(...)`.
 
 2. **`1C.2` Simulación sin grieta (`-EC-without`)**
-   - **Entra:** el archivo `OpenHoleLongDEF-fmesh-00.inp` y `nameStep = 'Loading'`.
+   - **Entra:** `inpFileTotal` (ruta a `OpenHoleLongDEF-fmesh-00.inp`), `modelName`, `jobNameEC` y `nameStep = 'Loading'`.
    - **Se define / calcula:** importa el `.inp`, añade la petición `FieldOutputRequest('EC0', ..., variables=('U','TF','NFORC','RF','CDISP','CSTRESS','CF','PHILSM'))` y lanza el job `-EC-without` en Abaqus/Standard.
-   - **Sale:** el archivo `-EC-without.odb` en `compFiles/`.
+   - **Sale:** `odbECwithout` (el archivo `-EC-without.odb` guardado en `compFiles/` y abierto para lectura).
    - **Qué ocurre en detalle:** este análisis representa el estado de referencia intacto (estado 1 de Betti) bajo la carga nominal del modelo (`U2 = 0.01`). Sólo se ejecuta una vez por carpeta limpia.
+   - **Paso a paso interno:**
+     1. Importa el modelo desde texto: `mdb.ModelFromInputFile(name=modelName, inputFileName=inpFileTotal)` y toma su ensamblaje `a = mdb.models[modelName].rootAssembly`.
+     2. Registra `FieldOutputRequest(name='EC0', createStepName=nameStep, variables=...)` para asegurar que Abaqus guarde desplazamientos (`U`), fuerzas nodales (`TF`, `NFORC`), reacciones (`RF`), variables de contacto (`CDISP`, `CSTRESS`, `CF`) y función de nivel XFEM (`PHILSM`).
+     3. Crea el trabajo `mdb.Job(name=jobNameEC + '-without', model=modelName, explicitPrecision=DOUBLE, nodalOutputPrecision=FULL, ...)`, lo envía sin comprobación de consistencia (`submit(consistencyChecking=OFF)`) y espera a que termine (`waitForCompletion()`).
+     4. Abre el resultado ya calculado con `odbECwithout = openOdb(outRoute + jobNameEC + '-without.odb')` (objeto ODB del estado sano).
 
 3. **`1C.3` Extracción de tensiones (`extractStressesBetween2points`)**
-   - **Entra:** `-EC-without.odb` y las coordenadas de `CrackFFM` (p. ej. `(1.0, 0, 0)` a `(4.5, 0, 0)` para `L = 3.5`).
+   - **Entra:** `session` (sesión gráfica/visor de Abaqus), `odbECwithout` (`-EC-without.odb`) y las coordenadas de `CrackFFM` (`point1 = CrackFFM.tips_coordinates[0]` y `point2 = CrackFFM.tips_coordinates[1]`, p. ej. `(1.0, 0, 0)` y `(4.5, 0, 0)` para `L = 3.5`).
    - **Se define / calcula:** crea `Path-1` con `numItervals = 100`, genera un `ScratchOdb` con sistema de coordenadas local `CSYS-1` alineado con la grieta y consulta `XYDataFromPath(..., labelType=TRUE_DISTANCE)` para `S11`, `S22` y `S12`.
-   - **Sale:** las tres series de tensión `[stt, snn, stn]` (tangencial, normal y cortante).
+   - **Sale:** las tres series de tensión `[stt, snn, stn]` (arrays NumPy con las tensiones tangencial, normal y cortante a lo largo del camino).
    - **Qué ocurre en detalle:** aunque la placa intacta no cambia entre evaluaciones, hoy esta función se ejecuta en cada llamada a `objective(L)` volviendo a muestrear 100 puntos sobre el tramo `[0, L]`, y transforma la vista del visor a `CSYS-1`.
+   - **Paso a paso interno (`extractStresses_crackpath` → `extractStressesBetween2points`):**
+     1. Define `numItervals = 100` (número de puntos de muestreo) y genera las coordenadas equidistantes `auxX`, `auxY`, `auxZ` con `np.linspace(point1[k], point2[k], num=numItervals)`, empaquetándolas en `ListPointsPath` (tupla de 100 puntos 3D).
+     2. Muestra `odbObject` (`odbECwithout`) en `Viewport: 1` y crea el camino `pth = session.paths['Path-1']` mediante `session.Path(name='Path-1', type=POINT_LIST, expression=ListPointsPath)`.
+     3. Calcula el vector unitario tangente a la grieta `aux = (point2 - point1) / ||point2 - point1||`, su proyección 2D `t_vector = [aux[0], aux[1]]` y el vector normal perpendicular `n_vector = [-t_vector[1], t_vector[0]]`.
+     4. Crea un `scratchOdb = session.ScratchOdb(odbObject)` y define un sistema de coordenadas cartesiano local `CSYS-1` (`DatumCsysByThreePoints` con eje 1 según `t_vector` y eje 2 según `n_vector`), aplicándolo al visor (`transformationType=USER_SPECIFIED`).
+     5. Para cada componente (`S11` → tensión tangencial `stt`, `S22` → tensión normal `snn` y `S12` → tensión cortante `stn`), ejecuta `XYDataFromPath(name='XYData-1', path=pth, includeIntersections=False, shape=UNDEFORMED, labelType=TRUE_DISTANCE)`, guarda la columna de valores (`[:, 1]`) y borra `XYData-1` (capturando `VisError` si no hay intersección).
 
 4. **`1C.4` Criterio tensional (`evaluate_stress_criterion`)**
-   - **Entra:** `snn` y `sigmac = 70.0` (de `OriginalModel.extract_sigmac()`).
+   - **Entra:** `stt`, `snn`, `stn` (tensiones extraídas en `1C.3`) y `OriginalModel` (de donde lee `sigmac = 70.0` con `extract_sigmac()`).
    - **Se define / calcula:** calcula $t_{SC} = \sigma_c / \min(\sigma_{nn})$. Para `L = 3.5`, $t_{SC} \approx 3.9020$.
-   - **Sale:** el factor tensional `crit_mult_SC`.
+   - **Sale:** el factor tensional `crit_mult_SC` (multiplicador crítico del criterio de tensiones).
    - **Qué ocurre en detalle:** representa el factor mínimo por el que hay que multiplicar la carga para que la tensión normal alcance $\sigma_c$ en **todos** los puntos del segmento. Como `snn` decrece al alejarse del taladro, el mínimo está en la punta de la grieta. *(Nota: hoy comprueba `max(snn) > 0` antes de dividir por `min(snn)`, lo que falla si el camino entra en compresión; F0-T1 lo corrige exigiendo `min(snn) > 0`.)*
+   - **Paso a paso interno:**
+     1. Obtiene `sigmac = ModelObject.extract_sigmac()` (resistencia crítica a tracción).
+     2. Comprueba `if np.amax(snn) > 0:` (si el máximo de la tensión normal es positivo): en caso afirmativo calcula `crit_mult_SC = sigmac / np.amin(snn)` (dividiendo por el mínimo de `snn`); en caso contrario devuelve `crit_mult_SC = float('inf')`.
 
 5. **`1C.5` Nodos de contorno y estado sano `(U1, F1)`**
-   - **Entra:** el `.inp` reimportado en `mdb` y `-EC-without.odb` (último *frame* del paso `Loading`).
+   - **Entra:** `inpFileTotal` (para reimportar el `.inp` en `mdb`) y `odbECwithout` (`-EC-without.odb`, último *frame* del paso `Loading`).
    - **Se define / calcula:** `extractNodesForce`, `extractNodesDesp` y `union` recopilan las etiquetas de nodos con cargas o desplazamientos impuestos (en el Ejemplo 2, desplazamientos en `Set-1`, `Set-2`, `Set-3`); `extractDespForcefromNodes` extrae `U` y `RF` con `dataDouble` (y `NFORC1`/`NFORC2` si hay fuerzas aplicadas).
-   - **Sale:** las listas de nodos y los vectores `[Ux1_BC, Uy1_BC, Fx1_BC, Fy1_BC]`.
+   - **Sale:** `listaNodesForce` (nodos con carga aplicada), `listaNodesDesp` (nodos con desplazamiento prescrito), `lista_nodes_BCs` (unión sin duplicados de ambos) y los cuatro arrays NumPy `[Ux1_BC, Uy1_BC, Fx1_BC, Fy1_BC]` (desplazamientos y fuerzas en esos nodos para el estado 1 sano).
    - **Qué ocurre en detalle:** identificar nodos sólo por su etiqueta numérica funciona en modelos de una sola instancia como este ejemplo, pero mezclaría nodos en ensamblajes con varias piezas (motivo de la tarea F0-T4).
+   - **Paso a paso interno:**
+     1. Reimporta el `.inp` limpio con `mdb.ModelFromInputFile(name=modelName, inputFileName=inpFileTotal)` para leer sus condiciones de contorno.
+     2. `extractNodesForce(mdb.models[modelName])` recorre `modelObject.loads.keys()`, localiza la región (`surfaces` o `sets`) en `rootAssembly` y acumula las etiquetas `n.label` en `listaNodesForce`.
+     3. `extractNodesDesp(mdb.models[modelName])` recorre `modelObject.boundaryConditions.keys()`, localiza su región en `rootAssembly` y acumula las etiquetas en `listaNodesDesp`.
+     4. `lista_nodes_BCs = union(listaNodesForce[:], listaNodesDesp[:])` combina ambas listas sin repetir etiquetas.
+     5. Toma `resultsObjectwithout = odbECwithout.steps[nameStep].frames[-1]` (último instante guardado del paso `Loading`) y llama a `extractDespForcefromNodes(...)`: reserva ceros en `Ux_BC`, `Uy_BC`, `Fx_BC`, `Fy_BC` de tamaño `len(lista_nodes_BCs)`, recorre `U.values` y `RF.values` usando `n.dataDouble[0]` / `n.dataDouble[1]` (doble precisión), y recorre `NFORC1.values` / `NFORC2.values` restando `n.data` en los nodos de `listaNodesForce`.
 
 6. **`1C.6` Inyección de grieta XFEM (`generate_crack`)**
-   - **Entra:** el modelo en `mdb`, `CrackFFM` y los umbrales artificiales `maxsigma`, `maxd`.
+   - **Entra:** el modelo `mdb.models[modelName]`, `CrackFFM` (`tips_coordinates`) y los umbrales artificiales `maxsigma` (tensión máxima de iniciación XFEM) y `maxd` (desplazamiento máximo de evolución XFEM) leídos de `OriginalModel`.
    - **Se define / calcula:** añade `MaxpsDamageInitiation(maxsigma)` y `DamageEvolution(maxd)` a todos los materiales; `generate_crack` crea la pieza alámbrica `Crack`, la instancia `Crack-Instance`, `XFEMCrack` (`Crack-1`) y `XFEMCrackGrowth` (`Int-1`).
    - **Sale:** el modelo `mdb` listo con la grieta XFEM candidata de longitud `L`.
    - **Qué ocurre en detalle:** Abaqus exige propiedades de daño para definir una grieta XFEM, pero `maxsigma` y `maxd` son tan altos que ningún elemento alcanza el umbral de rotura cohesiva: la grieta queda completamente abierta y libre de tracciones desde el inicio.
      - *¿Qué es XFEM frente al FEM clásico?* Si imaginamos la malla como una hoja de papel cuadriculado, en el FEM clásico una grieta sólo puede ir por los bordes de los cuadraditos y cada longitud $L$ exigiría remallar toda la placa. Con XFEM, Abaqus añade grados de libertad matemáticos a los elementos atravesados por la línea `Crack-Instance`, permitiendo partir un elemento en dos mitades independientes **sin tocar la malla**.
      - *¿Por qué no dejar sólo la geometría o usar $\sigma_c$ y $G_{c1}$ reales?* Abaqus exige definir iniciación y evolución de daño (`MaxpsDamageInitiation` / `DamageEvolution`) en los materiales del dominio enriquecido para admitir `XFEMCrackGrowth`; sin ellas rechaza el modelo. Pero si se pusieran los valores reales ($\sigma_c = 70\text{ MPa}$, $G_{c1} = 0.4\text{ N/mm}$), Abaqus propagaría la grieta por su cuenta al superar $\sigma_c$ y crearía daño cohesivo no lineal en la punta, rompiendo la longitud $L$ fija, el escalado proporcional de cargas y la validez del teorema de Betti.
      - *¿Qué consiguen `maxsigma` y `maxd`?* Al fijar `maxsigma = 5000e10 * sigmac` ($\approx 3.5\times 10^{15}\text{ MPa}$) y `maxd = 1.0e10 * Gc1 / sigmac` ($\approx 5.71\times 10^{7}\text{ mm}$), se satisface el requisito formal de Abaqus desactivando por completo el daño físico: el sólido permanece **100 % elástico lineal**, la grieta actúa sólo como un corte geométrico abierto sin fricción y toda la física real de la fractura se evalúa fuera en Python.
+   - **Paso a paso interno:**
+     1. Lee `maxsigma = OriginalModel.extract_maxsigma()` y `maxd = OriginalModel.extract_maxd()`.
+     2. Recorre todos los materiales en `mdb.models[modelName].materials.keys()` e inyecta `MaxpsDamageInitiation(table=((maxsigma, ), ))` y `maxpsDamageInitiation.DamageEvolution(type=DISPLACEMENT, table=((maxd, ), ))`.
+     3. Llama a `generate_crack(CrackFFM, mdb.models[modelName], session, regionToolset)`:
+        - Calcula `approx_size` (distancia euclídea entre `point1` y `point2`), abre un boceto `ConstrainedSketch(name='__profile__', sheetSize=approx_size)`, dibuja la recta `s.Line(point1=point1[0:2], point2=point2[0:2])` y crea la pieza plana alámbrica `p = modelObject.Part(name='Crack', ...)` con `p.BaseWire(sketch=s)`.
+        - Guarda las instancias previas en `listInstances` e instancia la grieta en el ensamblaje como `'Crack-Instance'`.
+        - Recorre `listInstances` acumulando elementos en `elements1`, pero construye `crackDomain = regionToolset.Region(elements=e1)` *(bug conocido en multi-instancia porque usa sólo el último `e1` en vez de `elements1`; se corrige en F0-T4)* y define `crackLocation = regionToolset.Region(edges=edges1)` sobre `'Crack-Instance'`.
+        - Crea `XFEMCrack(name='Crack-1', crackDomain=crackDomain, crackLocation=crackLocation)` y la interacción `XFEMCrackGrowth(name='Int-1', createStepName='Initial', crackName='Crack-1')`.
 
 7. **`1C.7` Simulación con grieta (`-EC-with`)**
-   - **Entra:** el modelo `mdb` con grieta y la carpeta `outRoute`.
+   - **Entra:** el modelo `mdb.models[modelName]` con la grieta XFEM insertada y la carpeta `outRoute` (`compFiles/`).
    - **Se define / calcula:** añade la petición `EC0`, llama a `remove_files(outRoute, 'with.')` para borrar los archivos de la evaluación anterior y lanza el job `-EC-with` en Abaqus/Standard.
-   - **Sale:** el archivo `-EC-with.odb` en `compFiles/`.
+   - **Sale:** `odbECwith` (el archivo `-EC-with.odb` guardado en `compFiles/` y abierto para lectura).
    - **Qué ocurre en detalle:** este análisis representa el estado 2 de Betti (con la grieta candidata). Como siempre usa el mismo nombre `-EC-with` y borra por subcadena `'with.'`, sólo puede ejecutarse una evaluación cada vez y habría colisión si existiera otro ODB con grieta consolidada.
+   - **Paso a paso interno:**
+     1. Añade `FieldOutputRequest(name='EC0', createStepName=nameStep, variables=('U','TF','NFORC','RF','CDISP','CSTRESS','CF','PHILSM'))` al modelo con grieta.
+     2. Llama a `remove_files(outRoute, 'with.')` para eliminar cualquier archivo previo en `outRoute` cuyo nombre contenga `'with.'`.
+     3. Crea `mdb.Job(name=jobNameEC + '-with', model=modelName, explicitPrecision=SINGLE, nodalOutputPrecision=FULL, ...)`, envía `submit(consistencyChecking=OFF)` y espera con `waitForCompletion()`.
+     4. Abre el resultado con `odbECwith = openOdb(outRoute + jobNameEC + '-with.odb')`.
 
 8. **`1C.8` Trabajo de Betti (`evaluate_RE`) y energía disipada (`evaluate_DE`)**
-   - **Entra:** `-EC-with.odb`, los nodos de contorno, `[Ux1_BC, Uy1_BC, Fx1_BC, Fy1_BC]`, `CrackFFM` y `Gc1 = 0.4`.
+   - **Entra:** `odbECwith` (`-EC-with.odb`), `listaNodesDesp`, `listaNodesForce`, `lista_nodes_BCs`, `[Ux1_BC, Uy1_BC, Fx1_BC, Fy1_BC]`, `CrackFFM` y `OriginalModel` (`Gc1 = 0.4`).
    - **Se define / calcula:** `extractDespForcefromNodes` lee `(U2, F2)`; `evaluate_RE` aplica Betti $RE = \frac{1}{2}\sum (u_x^{(2)} F_x^{(1)} + u_y^{(2)} F_y^{(1)} - u_x^{(1)} F_x^{(2)} - u_y^{(1)} F_y^{(2)})$ ($\approx 0.1305$ en `L = 3.5`); `evaluate_DE` traza `Path-1` en `-EC-with.odb`, lee `S11` con `TRUE_DISTANCE` para medir la longitud dentro del material y calcula $DE = G_{c1} \cdot l$ ($0.4 \times 3.5 = 1.40$).
-   - **Sale:** los escalares `RE` y `DE`.
+   - **Sale:** los escalares `RE` (energía potencial elástica liberada bajo carga nominal) y `DE` (energía superficial disipada necesaria para crear la grieta).
    - **Qué ocurre en detalle:** Betti aprovecha que el problema es elástico lineal: en los apoyos fijos $u^{(1)} = u^{(2)} = 0$ no aportan trabajo, y en el borde cargado `Set-3` donde $u^{(1)} = u^{(2)} = 0.01$, la diferencia de fuerzas de reacción $(F^{(1)} - F^{(2)})$ mide directamente la energía elástica liberada al abrir la grieta.
+   - **Paso a paso interno:**
+     1. Lee `resultsObjectwith = odbECwith.steps[nameStep].frames[-1]` y llama a `extractDespForcefromNodes(...)` para obtener `[Ux2_BC, Uy2_BC, Fx2_BC, Fy2_BC]` (desplazamientos y fuerzas nodales de contorno en el estado 2 agrietado).
+     2. `evaluate_RE` calcula `RE = 0.5 * np.sum(Ux2_BC*Fx1_BC + Uy2_BC*Fy1_BC - Ux1_BC*Fx2_BC - Uy1_BC*Fy2_BC)`.
+     3. `evaluate_DE` construye `ListPointsPath` con `numItervals = 100` puntos entre `point1` y `point2`, abre `odbECwith` en `Viewport: 1`, crea `Path-1` y consulta `dataS11 = session.XYDataFromPath(..., shape=UNDEFORMED, labelType=TRUE_DISTANCE)` sobre `S11`.
+     4. Calcula la longitud efectiva dentro del sólido como `cracklength = np.array(dataS11.data)[-1, 0] - np.array(dataS11.data)[0, 0]` (si `XYDataFromPath` lanza `VisError`, asigna `cracklength = float('inf')`), borra `XYData-1`, lee `Gc = OriginalModel.extract_Gc()` y devuelve `DE = Gc * cracklength`.
 
 9. **`1C.9` Criterio energético (`t_EC`)**
-   - **Entra:** `RE` y `DE`.
+   - **Entra:** `RE` (energía liberada bajo carga unidad) y `DE` (energía disipada).
    - **Se define / calcula:** si `RE == 0` devuelve `np.inf`; en caso contrario calcula $t_{EC} = \sqrt{|DE / RE|}$ (para `L = 3.5`, $\sqrt{1.40 / 0.1305} \approx 3.2754$).
-   - **Sale:** el factor energético `crit_mult_EC`.
+   - **Sale:** el factor energético `crit_mult_EC` (multiplicador crítico del criterio energético).
    - **Qué ocurre en detalle:** por linealidad, si las cargas se multiplican por $t$, la energía liberada escala como $t^2 \cdot RE$. Igualar $t^2 \cdot RE = DE$ da el factor de carga mínimo necesario para pagar el coste energético de crear la grieta. *(Nota: tomar el valor absoluto `|DE/RE|` ocultaría un `RE` negativo anómalo, algo que corrige la arquitectura objetivo.)*
+   - **Paso a paso interno:**
+     1. Comprueba `if RE == 0:`: si es cero, asigna `crit_mult_EC = np.inf`.
+     2. En caso contrario calcula `crit_mult_EC = math.sqrt(math.fabs(DE / RE))`.
 
 10. **`1C.10` Acoplamiento y retorno**
-    - **Entra:** `crit_mult_SC` y `crit_mult_EC`.
+    - **Entra:** `crit_mult_SC` (factor tensional $t_{SC}$), `crit_mult_EC` (factor energético $t_{EC}$) y los manejadores abiertos `odbECwith`, `odbECwithout` y `mdb`.
     - **Se define / calcula:** calcula `crit_mult_CC = max(crit_mult_SC, crit_mult_EC)` ($3.9020$ en `L = 3.5`), cierra `odbECwith`, `odbECwithout` y `mdb`.
-    - **Sale:** la lista `[crit_mult_CC, crit_mult_SC, crit_mult_EC]` hacia `objective(L)`.
+    - **Sale:** la lista `[crit_mult_CC, crit_mult_SC, crit_mult_EC]` (factores acoplado, tensional y energético) hacia `objective(L)` (o hacia `example1.py`).
     - **Qué ocurre en detalle:** el criterio acoplado exige que ambos criterios se cumplan simultáneamente, por lo que manda el mayor de los dos factores. Cerrar los ODB y `mdb` evita dejar archivos `.lck` bloqueando futuros trabajos.
+    - **Paso a paso interno:**
+      1. Calcula `crit_mult_CC = max(crit_mult_SC, crit_mult_EC)` (factor crítico del Criterio Acoplado).
+      2. Cierra las bases de datos en orden: `odbECwith.close()`, `odbECwithout.close()` y `mdb.close()`.
+      3. Ejecuta `return [crit_mult_CC, crit_mult_SC, crit_mult_EC]`.
 
 #### Diagrama (Subesquema 1C)
 
@@ -390,52 +455,84 @@ flowchart TD
 #### Paso a paso bloque a bloque (Subesquema 1D · 8 bloques)
 
 1. **`1D.1` Recepción en `save_if_best(t_CC)`**
-   - **Entra:** el factor acoplado `t_CC` recién devuelto por `Compute_crit_factor_FFM` y la ruta de `-EC-with.odb`.
-   - **Se define / calcula:** prepara la comparación frente a `self.best_factor`.
+   - **Entra:** `factor` (factor acoplado `t_CC` recién devuelto por `Compute_crit_factor_FFM`) y `self.source` (ruta al archivo `-EC-with.odb` que acaba de generar el solver en `compFiles/`).
+   - **Se define / calcula:** prepara la comparación frente a `self.best_factor` (menor factor registrado hasta el momento; `None` antes de la primera evaluación).
    - **Sale:** pasa a la decisión `1D.2`.
-   - **Qué ocurre en detalle:** se ejecuta dentro de `objective(L)` al final de cada una de las 15 evaluaciones, justo antes de que `modOptimization.py` pida la siguiente longitud y sobrescriba el archivo `-EC-with.odb`.
+   - **Qué ocurre en detalle:** se ejecuta dentro de `objective(L)` al final de cada una de las 15 evaluaciones (y una sola vez en el Ejemplo 1), justo antes de que `modOptimization.py` pida la siguiente longitud y sobrescriba el archivo `-EC-with.odb`.
+   - **Paso a paso interno:**
+     1. Al instanciar `CrackResults(model)` al principio del ejemplo, ya quedaron preparadas las variables `self.source` (ruta origen `compFiles/<modelo>-EC-with.odb`), `self.directory` (carpeta `compFiles/visualization/`), `self.odb_path` (ruta destino `compFiles/visualization/crack.odb`), `self.step` (nombre del paso de carga, `'Loading'`), `self.best_factor = None` y `self.snapshot_ready = False` (bandera que indica si ya hay una copia válida lista para visualizar).
+     2. Al entrar en `save_if_best(self, factor)`, el método recibe `factor` ($t_{CC}$) y consulta `self.best_factor`.
 
 2. **`1D.2` Decisión de mejora estricta**
-   - **Entra:** `t_CC` y `self.best_factor` (`None` en la primera evaluación).
-   - **Se define / calcula:** evalúa si `self.best_factor is None` o `t_CC < self.best_factor`.
+   - **Entra:** `factor` ($t_{CC}$ de la evaluación actual) y `self.best_factor` (mejor factor guardado hasta ese instante).
+   - **Se define / calcula:** evalúa si `self.best_factor is None` (primera evaluación) o `factor < self.best_factor` (mejora estricta).
    - **Sale:** bifurca hacia `1D.3` («no») o `1D.4` («sí»).
    - **Qué ocurre en detalle:** usa comparación estricta (`<`) para coincidir exactamente con la regla de `bayesian_optimization`, de modo que ante un empate se conserva la primera longitud evaluada que alcanzó ese factor.
+   - **Paso a paso interno:**
+     1. Ejecuta `if self.best_factor is not None and not factor < self.best_factor:` (`not factor < self.best_factor` cubre tanto empates/empeoramientos como `NaN`).
+     2. Si se cumple esa condición, salta a `1D.3`; si no se cumple (es el primer valor o mejora estrictamente), entra en `1D.4`.
 
 3. **`1D.3` Conservación de la copia previa**
    - **Entra:** la decisión negativa de `1D.2`.
    - **Se define / calcula:** retorna sin modificar ningún archivo.
    - **Sale:** `compFiles/visualization/crack.odb` intacto.
    - **Qué ocurre en detalle:** evita copias innecesarias en disco cuando el optimizador explora longitudes peores que el mínimo conocido.
+   - **Paso a paso interno:**
+     1. Ejecuta `return` inmediatamente sin tocar `self.best_factor`, `self.snapshot_ready` ni los archivos de `compFiles/visualization/`.
 
 4. **`1D.4` Copia segura de `crack.odb`**
-   - **Entra:** `-EC-with.odb` y `t_CC`.
-   - **Se define / calcula:** actualiza `self.best_factor = t_CC`, copia el ODB a `crack.odb.tmp`, cierra cualquier sesión previa sobre ese archivo y lo renombra a `visualization/crack.odb` marcando `snapshot_ready = True`.
+   - **Entra:** `self.source` (`-EC-with.odb`) y `factor` ($t_{CC}$).
+   - **Se define / calcula:** actualiza `self.best_factor = factor`, copia el ODB a `crack.odb.tmp`, cierra cualquier sesión previa sobre ese archivo y lo renombra a `visualization/crack.odb` marcando `snapshot_ready = True`.
    - **Sale:** el archivo `compFiles/visualization/crack.odb` actualizado.
    - **Qué ocurre en detalle:** copiar a través de `.tmp` protege contra copias a medias si ocurriera un fallo durante la escritura, dejando siempre un ODB íntegro para el posproceso.
+   - **Paso a paso interno:**
+     1. Actualiza `self.best_factor = factor`, reinicia `self.snapshot_ready = False` y define `pending_path = self.odb_path + '.tmp'` (ruta temporal de copia).
+     2. Si `self.directory` no existe, la crea con `os.makedirs(self.directory)`, y copia `shutil.copyfile(self.source, pending_path)`.
+     3. Si `self.odb_path` seguía abierto en `session.odbs`, lo cierra; si ya existía en disco, lo borra (`os.remove(self.odb_path)`) y renombra `os.rename(pending_path, self.odb_path)`.
+     4. Marca `self.snapshot_ready = True`. En `except` avisa por consola si falló, y en `finally` borra `pending_path` si quedó residual.
 
 5. **`1D.5` Construcción de la curva XY (`_show_optimization`)**
-   - **Entra:** las listas completas `x_train` (longitudes) e `y_train` (factores $t_{CC}$) al terminar `bayesian_optimization`.
+   - **Entra:** `lengths` (`x_train`, lista de longitudes evaluadas) y `factors` (`y_train`, lista de factores $t_{CC}$ correspondientes) al terminar `bayesian_optimization`, junto con `viewport = session.viewports['Viewport: 1']` (visor activo de Abaqus).
    - **Se define / calcula:** descarta valores no finitos (`inf`/`nan`), localiza el mínimo `min(finite_points)` y crea el gráfico `FFM crack-length optimization` con dos curvas (círculos azules y rombo rojo).
-   - **Sale:** el objeto `XYPlot` en `Viewport: 1`.
-   - **Qué ocurre en detalle:** ordena los pares por longitud para construir la curva en la sesión de Abaqus/CAE; si se ejecuta con interfaz gráfica, el gráfico permanece disponible en el árbol de la sesión para inspección manual.
+   - **Sale:** el objeto `plot` (`XYPlot`) cargado en `Viewport: 1`.
+   - **Qué ocurre en detalle:** ordena los pares por longitud para construir la curva en la sesión de Abaqus/CAE; si se ejecuta con interfaz gráfica, el gráfico permanece disponible en el árbol de la sesión para inspección manual. *(En el Ejemplo 1, `lengths=None`, por lo que `show()` salta directamente a `1D.7`.)*
+   - **Paso a paso interno:**
+     1. Convierte los datos en `points = [(float(length), float(factor)) for length, factor in zip(lengths, factors)]` y filtra `finite_points` descartando `math.isinf(factor)` y `math.isnan(factor)`.
+     2. Si `finite_points` queda vacío, retorna sin dibujar; si no, calcula `best = min(finite_points, key=lambda point: point[1])` (par `(longitud, factor)` con menor $t_{CC}$ finito).
+     3. Obtiene o crea `plot = session.xyPlots['FFM crack-length optimization']` y toma su gráfico `chart = next(iter(plot.charts.values()))`.
+     4. Llama al auxiliar `_point_curve(...)` para crear `observations` (curva de puntos ordenados por longitud en azul con `FILLED_CIRCLE` de tamaño `4.0`) y `minimum` (el punto `best` en rojo con `FILLED_DIAMOND` de tamaño `6.0`), y los asigna a `chart.setValues(curvesToPlot=(observations, minimum))`.
+     5. Etiqueta `axes1[0]` (`'Candidate crack length (model units)'`) y `axes2[0]` (`'Coupled critical factor'`) y muestra `plot` en `viewport`.
 
 6. **`1D.6` Exportación de `length-optimization.png`**
-   - **Entra:** el objeto `XYPlot` en `Viewport: 1`.
+   - **Entra:** el objeto `plot` (`XYPlot`) mostrado en `viewport` (`Viewport: 1`) y el nombre `'length-optimization.png'`.
    - **Se define / calcula:** llama a `_export` desactivando temporalmente las decoraciones y el fondo del visor.
    - **Sale:** el archivo `compFiles/visualization/length-optimization.png`.
    - **Qué ocurre en detalle:** restaura siempre las opciones previas del visor en un bloque `try/finally` para no alterar las preferencias del usuario en Abaqus/CAE.
+   - **Paso a paso interno:**
+     1. Construye `path = os.path.join(self.directory, filename)` (ruta final del PNG) y toma `options = session.printOptions`.
+     2. Guarda el estado previo `previous = (options.vpDecorations, options.vpBackground)` y desactiva temporalmente decoraciones y fondo (`vpDecorations=OFF, vpBackground=OFF`).
+     3. Exporta con `session.printToFile(fileName=path, format=PNG, canvasObjects=(viewport,))` y restaura `previous` en `finally`.
 
 7. **`1D.7` Apertura de `crack.odb` (`_show_crack`)**
-   - **Entra:** `compFiles/visualization/crack.odb` (si `snapshot_ready` es `True`).
+   - **Entra:** `self.odb_path` (`compFiles/visualization/crack.odb`, si `self.snapshot_ready` es `True`) y `self.step` (`'Loading'`).
    - **Se define / calcula:** abre el ODB con `readOnly=True`, selecciona el último *frame* del paso `Loading` y activa el contorno de la componente `S22`.
    - **Sale:** el mapa de tensiones `S22` cargado en `Viewport: 1`.
    - **Qué ocurre en detalle:** abre la copia en modo sólo lectura para no bloquear archivos con `.lck`. `S22` corresponde a la tensión normal vertical (global Y), perpendicular a la grieta horizontal del ejemplo.
+   - **Paso a paso interno:**
+     1. Abre `odb = session.openOdb(name=self.odb_path, readOnly=True)` e inicializa `keep_open = False` (bandera para saber si dejar el ODB abierto al final).
+     2. Muestra `odb` en `viewport`, toma `display = viewport.odbDisplay` y `step = odb.steps[self.step]`, y selecciona el último *frame* (`frame = len(step.frames) - 1`).
+     3. Configura `renderStyle=SHADED`, `visibleEdges=NONE`, selecciona el campo `S` en `INTEGRATION_POINT` con componente `'S22'`, activa `plotState=(CONTOURS_ON_UNDEF,)` (contorno sobre malla sin deformar), enciende leyenda/estado y ajusta el encuadre (`viewport.view.fitView()`).
 
 8. **`1D.8` Exportación de los mapas de grieta**
-   - **Entra:** la vista de `crack.odb` en `Viewport: 1`.
+   - **Entra:** la vista de `crack.odb` cargada en `Viewport: 1`.
    - **Se define / calcula:** exporta la vista sin deformar (`CONTOURS_ON_UNDEF`), cambia a vista deformada con `uniformScaleFactor = 150.0` (`CONTOURS_ON_DEF`) y vuelve a exportar (cerrando el ODB si corre sin GUI).
    - **Sale:** los archivos `crack-s22.png` y `crack-opening-s22.png`.
    - **Qué ocurre en detalle:** bajo el desplazamiento nominal de `0.01`, la apertura de la grieta sería casi imperceptible a escala real; el factor de escala `150.0` sólo amplifica visualmente la deformada para comprobar que la grieta XFEM se ha abierto correctamente.
+   - **Paso a paso interno:**
+     1. Llama a `self._export(viewport, 'crack-s22.png')` sobre la malla sin deformar.
+     2. Cambia las opciones a `deformationScaling=UNIFORM, uniformScaleFactor=150.0` (amplificación visual uniforme ×150) y `plotState=(CONTOURS_ON_DEF,)` (contorno sobre deformada).
+     3. Llama a `self._export(viewport, 'crack-opening-s22.png')`.
+     4. Comprueba `keep_open = session.attachedToGui` (es `True` en CAE gráfico y `False` en `noGUI`) y en `finally`, si `not keep_open`, ejecuta `odb.close()`.
 
 #### Diagrama (Subesquema 1D)
 

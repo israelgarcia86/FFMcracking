@@ -63,7 +63,15 @@ La variante que usa la tensión media y las extensiones a modo mixto corresponde
 
 ### 3.2 Criterio energético
 
-Crear una grieta de longitud $l$ disipa $DE(l)=G_c\,l$ por unidad de espesor. La disminución de energía potencial durante el salto debe cubrir al menos ese coste.
+Crear una grieta de longitud $l$ disipa $DE(l)=G_c\,l$ por unidad de espesor. La disminución de energía potencial elástica durante el salto debe cubrir al menos ese coste:
+
+$$-\Delta\Pi(t) \ge \Delta\Gamma = DE(l) = G_c\,l.$$
+
+En elasticidad lineal, si la carga nominal de referencia se multiplica por un factor $t$, tanto las fuerzas ($F(t)=t\,F(1)$) como los desplazamientos ($u(t)=t\,u(1)$) escalan linealmente con $t$. Como la energía es un trabajo (producto de fuerza por desplazamiento, $\frac{1}{2}F\cdot u$), la energía liberada escala cuadráticamente con $t$:
+
+$$-\Delta\Pi(t) = t^2\big(-\Delta\Pi(1)\big) = t^2\,RE(l).$$
+
+Sustituyendo en el balance energético y despejando el factor mínimo positivo $t_{EC}(l)$ se obtiene:
 
 $$t^2\,RE(l)\ge DE(l),\qquad
 t_{EC}(l)=
