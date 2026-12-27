@@ -676,52 +676,83 @@ En la arquitectura objetivo, cualquier `sample` nuevo conserva la misma estructu
 #### Paso a paso bloque a bloque (Subesquema 2A · 8 bloques)
 
 1. **`2A.1` Bloque `CONFIGURATION`**
-   - **Entra:** las opciones de entrada del caso definidas por el usuario.
+   - **Entra:** las opciones de entrada del caso definidas por el usuario (o seleccionadas desde el menú interactivo en Abaqus/CAE).
    - **Se define / calcula:** fija rutas (`inpFilePath`, `inpFileName`, `outRoute`), `nameStep`, `sigmac`/`Gc1`, coordenadas o límites (`L_min`, `L_max`, o límites de ángulo/inicio en Fase 2) y las banderas a sobrescribir (p. ej. `optimizer = 'crossing'`).
    - **Sale:** las variables locales de configuración para el cuerpo del script.
    - **Qué ocurre en detalle:** mantiene la sencillez del bloque `CONFIGURATION` actual: en un caso 1D como el Ejemplo 2, cambiar `'bayesian'` por `'crossing'` (o activar `'average'` en Fase 2) se reduce a editar una sola variable aquí. Además, al completar la generalización (`F2-T13`), cuando `session.attachedToGui` es `True` este bloque puede rellenarse mediante un menú/desplegable nativo de Abaqus/CAE para elegir cualquier `.inp` (o `"Ejemplo 2 (por defecto)"`), omitiéndose automáticamente en `noGUI`.
+   - **Paso a paso interno:**
+     1. Define `inpFilePath` (carpeta del ejemplo actual con `os.getcwd()`), `inpFileName` (nombre del archivo `.inp` con geometría, malla, material elástico y condiciones de contorno), `outRoute` (carpeta `compFiles/` donde se guardarán los jobs, `.odb`, figuras y la traza) y `nameStep` (nombre del paso de carga en Abaqus, p. ej. `'Loading'`).
+     2. Si `session.attachedToGui` (bandera de Abaqus que vale `True` en interfaz gráfica y `False` en terminal `noGUI`) es `True` y está activo el selector `F2-T13`, abre el desplegable nativo para escoger `.inp` o usar `"Ejemplo 2 (por defecto)"`.
+     3. Fija las propiedades del material: `sigmac` (resistencia crítica a tracción $\sigma_c$), `Gc1` (tenacidad en modo I, $G_{c1}$) y, en modo mixto (Fase 2), `tauc` (resistencia a cortante) y `Gc2` (tenacidad en modo II).
+     4. Fija los parámetros geométricos o límites de búsqueda: coordenadas fijas en caso directo, `L_min` / `L_max` en 1D, o tuplas de ángulos/posiciones en Fase 2.
+     5. Define las banderas de sobrescritura que quiera activar el usuario, como `optimizer = 'crossing'` (estrategia de optimización elegida).
 
 2. **`2A.2` Comprobación de `src/` e importaciones**
    - **Entra:** `inpFilePath` (directorio de trabajo en `samples/<ejemplo>/`).
    - **Se define / calcula:** valida la ubicación de `src/__init__.py` dos niveles arriba, añade la raíz al `sys.path` e importa `FFMcracking`, `modConfig.FFMConfig`, `modOptimization`, `CrackResults` y, si el caso corresponde a Fases 2–4, `modCrackGeometry`, `modGrowth` o `modPhaseField`.
-   - **Sale:** los módulos de `src/` necesarios para el caso concreto.
+   - **Sale:** los módulos de `src/` necesarios para el caso concreto (`FFM`, `FFMConfig`, `modOpt`, `CrackResults` y los módulos opcionales de las Fases 2–4).
    - **Qué ocurre en detalle:** conserva exactamente la misma comprobación de directorio de trabajo actual, asegurando compatibilidad con Python 2.7/3.10 y sin dependencias externas.
+   - **Paso a paso interno:**
+     1. Calcula `repository_root` (ruta raíz del repositorio dos carpetas por encima de `inpFilePath`) y verifica con `os.path.isfile(...)` que exista `src/__init__.py`; si falta, lanza `RuntimeError`.
+     2. Inserta `repository_root` al principio de `sys.path` (lista de búsqueda de módulos de Python) si no estaba ya en `sys.path[:1]`.
+     3. Importa `FFM` (`src.FFMcracking`), `FFMConfig` (`src.modConfig`), `modOpt` (`src.modOptimization`), `CrackResults` (`src.modVisualization`) y, según la fase, `modCrackGeometry`, `modCriteria`, `modGrowth` o `modPhaseField`.
 
 3. **`2A.3` Instanciación de `FFMConfig` y objetos base**
-   - **Entra:** las propiedades del material, rutas y sobrescrituras del bloque `2A.1`.
+   - **Entra:** las propiedades del material (`sigmac`, `Gc1`, `tauc`, `Gc2`), rutas (`inpFilePath`, `inpFileName`, `nameStep`, `outRoute`) y sobrescrituras del bloque `2A.1` (`optimizer`, etc.).
    - **Se define / calcula:** crea `config = FFMConfig(OPTIMIZER=optimizer, ...)` (validación temprana), `material_1 = FFM_Material(...)`, `model_1 = FFM_InputModel(...)` y `results = CrackResults(model_1)`.
-   - **Sale:** la instantánea inmutable `config` y los objetos del modelo listos para arrancar.
-   - **Qué ocurre en detalle:** si alguna bandera está mal escrita o fuera de rango, `FFMConfig` falla aquí en milisegundos, antes de abrir Abaqus o lanzar ningún análisis.
+   - **Sale:** la instantánea inmutable `config` (objeto de configuración de solo lectura) y los objetos `material_1` (propiedades + umbrales XFEM `maxsigma`/`maxd`), `model_1` (contenedor del modelo de entrada) y `results` (gestor de ODB ganador y figuras) listos para arrancar.
+   - **Qué ocurre en detalle:** si alguna bandera está mal escrita o fuera de rango, `FFMConfig` falla aquí en milisegundos, antes de abrir Abaqus o lanzar ningún análisis. Además, `FFM_Material` sigue preparando los umbrales artificiales inalcanzables `maxsigma` y `maxd` para que XFEM funcione como un corte geométrico elástico lineal sin daño cohesivo.
+   - **Paso a paso interno:**
+     1. Llama a `config = FFMConfig(OPTIMIZER=optimizer, ...)` (valida tipos y rangos y congela la configuración para que no mute durante la sesión de Abaqus/CAE).
+     2. Instancia `material_1 = FFM.FFM_Material(sigmac, tauc, Gc1, Gc2)` (guarda las propiedades reales y calcula `maxsigma` y `maxd` para desactivar la propagación cohesiva de Abaqus).
+     3. Instancia `model_1 = FFM.FFM_InputModel(inpFilePath, inpFileName, nameStep, outRoute, material_1)` y `results = CrackResults(model_1)` (prepara las rutas de `compFiles/visualization/crack.odb`).
 
 4. **`2A.4` Arranque sin grieta (`ensure_uncracked_job` + `stress_profile`)**
-   - **Entra:** `model_1`, los extremos del camino candidato y `config`.
+   - **Entra:** `model_1` (datos del modelo de entrada), los extremos del camino candidato (p. ej. `(1.0, 0.0, 0.0)` y `(1.0 + L_max, 0.0, 0.0)`) y `config` (instantánea `FFMConfig`).
    - **Se define / calcula:** llama a `FFM.ensure_uncracked_job(model_1, config)` para resolver o validar `-EC-without.odb` y a `FFM.stress_profile(...)` para extraer una sola vez el perfil $t_{SC}$ (en Fases 2–4, `CrackFamily` o `modPhaseField` entrega la familia y sus perfiles asociados).
-   - **Sale:** `profile` y el ODB sano validado en disco.
+   - **Sale:** `profile` (objeto con la curva de tensiones y el criterio $t_{SC}(L)$ precalculado a lo largo del camino máximo) y el ODB sano validado en disco.
    - **Qué ocurre en detalle:** es una diferencia clave frente al código actual: en una carpeta `compFiles/` limpia, prepara el perfil de tensiones **antes** de la primera evaluación con grieta, evitando además que la estrategia y el núcleo muestreen $t_{SC}$ dos veces.
+   - **Paso a paso interno:**
+     1. `FFM.ensure_uncracked_job(model_1, config)` comprueba la firma/huella SHA-256 del `.inp` y, si no existe o cambió el modelo, ejecuta `-EC-without` en doble precisión.
+     2. `profile = FFM.stress_profile(model_1, p1, p2_max, config)` abre `-EC-without.odb`, extrae las tensiones a lo largo del tramo máximo `[0, L_max]` y deja listo $t_{SC}(L)$ y su rango finito.
 
 5. **`2A.5` Decisión de tipo de caso**
    - **Entra:** el diseño del script (grieta fija frente a optimización o extensión de Fases 2–4).
    - **Se define / calcula:** distingue si el `sample` evalúa una única grieta conocida (equivalente al Ejemplo 1) o ejecuta una búsqueda / propagación.
    - **Sale:** bifurca hacia la rama fija (`2A.6`) o hacia la rama de optimización/fases (`2A.7`).
    - **Qué ocurre en detalle:** unifica bajo el mismo esquema tanto las comprobaciones rápidas de una sola grieta como las campañas completas de optimización o crecimiento.
+   - **Paso a paso interno:**
+     1. Si sólo se quiere evaluar una geometría de grieta concreta (`FFM_Crack`), sigue la rama `2A.6`.
+     2. Si se busca la longitud/parámetros óptimos (o crecimiento/trayectoria de Fases 2–4), sigue la rama `2A.7`.
 
 6. **`2A.6` Rama fija (equivalente al Ejemplo 1)**
-   - **Entra:** `model_1`, `config`, `profile`, `results` y las coordenadas fijas de la grieta.
-   - **Se define / calcula:** construye `FFM_Crack`, llama una sola vez a `FFM.Compute_crit_factor_FFM(crack_1, model_1, config=config, stress_profile=profile, details=details)` y llama a `results.save()` (o `save_if_best`).
-   - **Sale:** el factor crítico único, `details` y el ODB guardado en `crack.odb` hacia `2A.8`.
+   - **Entra:** `model_1`, `config`, `profile` (perfil sano ya extraído), `results` y las coordenadas fijas de la grieta.
+   - **Se define / calcula:** construye `crack_1 = FFM.FFM_Crack(...)`, llama una sola vez a `FFM.Compute_crit_factor_FFM(crack_1, model_1, config=config, stress_profile=profile, details=details)` y llama a `results.save()` (o `save_if_best`).
+   - **Sale:** `factors` (`[t_CC, t_SC, t_EC]`), `details` (diccionario con `RE`, `DE`, longitud medida, estado y tiempos) y el ODB guardado en `crack.odb` hacia `2A.8`.
    - **Qué ocurre en detalle:** aprovecha la validación de `FFMConfig`, el perfil único y el diccionario `details` (con `RE`, `DE` y longitud medida) incluso cuando no se optimiza.
+   - **Paso a paso interno:**
+     1. Instancia `crack_1 = FFM.FFM_Crack(coordinates_1)` e inicializa `details = {}` (diccionario vacío que rellenará el núcleo).
+     2. Llama a `factors = FFM.Compute_crit_factor_FFM(crack_1, model_1, config=config, stress_profile=profile, details=details)`.
+     3. Llama a `results.save()` (o `results.save_if_best(factors[0])`) para preservar el ODB agrietado en `compFiles/visualization/crack.odb`.
 
 7. **`2A.7` Rama optimización / fases (equivalente al Ejemplo 2 y Fases 2–4)**
-   - **Entra:** `model_1`, `config`, `profile`, `results`, `bounds` y `trace_path` (`outRoute/ffm-trace.json`).
+   - **Entra:** `model_1`, `config`, `profile`, `results`, `bounds` (tupla `(L_min, L_max)` o límites multiparámetro) y `trace_path` (ruta `outRoute/ffm-trace.json` de la traza reproducible).
    - **Se define / calcula:** define `objective(x)` devolviendo `(factors, details)` (sin llamar a `save_if_best` dentro) y llama a `modOpt.minimize_cc(objective, bounds, config, stress_profile=profile, trace_path=..., on_best=lambda ev: results.save())`, o bien al bucle de `modGrowth` / `modPhaseField`.
-   - **Sale:** el objeto `result` (`OptimizationResult`) y el archivo `ffm-trace.json` hacia `2A.8`.
+   - **Sale:** `result` (objeto `OptimizationResult` con el ganador y todo el historial) y el archivo `ffm-trace.json` hacia `2A.8`.
    - **Qué ocurre en detalle:** con margen de ruido o con respaldo, la mejor evaluación no siempre coincide con la de menor factor observado; por eso `minimize_cc` decide el ganador y avisa por `on_best` para guardar exactamente ese ODB.
+   - **Paso a paso interno:**
+     1. Define `objective(x)`: construye `crack_1` (vía `FFM_Crack` o `CrackFamily`), inicializa `details = {}`, llama a `factors = FFM.Compute_crit_factor_FFM(..., details=details)` y devuelve `(factors, details)`.
+     2. Define `trace_path = os.path.join(outRoute, 'ffm-trace.json')` y el callback `on_best = lambda evaluation: results.save()` (orden de guardar el ODB cuando `minimize_cc` declare un nuevo mejor).
+     3. Lanza `result = modOpt.minimize_cc(objective, bounds, config, stress_profile=profile, trace_path=trace_path, on_best=on_best)` (o delega en `modGrowth` / `modPhaseField` en Fases 3–4).
 
 8. **`2A.8` Salida numérica y `results.show(...)`**
-   - **Entra:** `result` (o el factor único en la rama fija) y `results` (`CrackResults`).
-   - **Se define / calcula:** imprime `result.factor`, `result.x`, `result.stop_reason` y contadores, y llama a `results.show(result.lengths(), result.factors(), best=(result.x, result.factor))` (o `results.show()` en caso fijo).
-   - **Sale:** el resumen en consola y las figuras PNG finales (con el punto ganador devuelto marcado explícitamente).
+   - **Entra:** `result` (objeto `OptimizationResult`, o el factor único + `details` en la rama fija) y `results` (`CrackResults`).
+   - **Se define / calcula:** imprime `result.factor` (factor crítico ganador), `result.x` (parámetro/longitud ganadora), `result.stop_reason` (motivo de parada) y contadores (`requests`, `cache_hits`, `launches`), y llama a `results.show(result.lengths(), result.factors(), best=(result.x, result.factor))` (o `results.show()` en caso fijo).
+   - **Sale:** el resumen en consola y las figuras PNG finales (con el punto ganador devuelto `best` marcado explícitamente).
    - **Qué ocurre en detalle:** si `result.x` difiere del menor factor observado (por ejemplo, al activar $\eta > 0$ en `'crossing'`), `show` marca la candidata realmente devuelta y el mapa de tensiones corresponde exactamente al ODB guardado por `on_best`.
+   - **Paso a paso interno:**
+     1. Imprime en consola/replay el resumen numérico del caso (`result.factor`, `result.x`, `result.stop_reason` y contadores de evaluaciones).
+     2. Llama a `results.show(result.lengths(), result.factors(), best=(result.x, result.factor))` (o `results.show()` en caso fijo) para exportar las gráficas de búsqueda y los mapas de campo sobre `crack.odb`.
 
 #### Diagrama (Subesquema 2A)
 
@@ -744,70 +775,103 @@ flowchart TD
 #### Paso a paso bloque a bloque (Subesquema 2B · 11 bloques)
 
 1. **`2B.1` Origen de trayectoria (`modPhaseField.py`)**
-   - **Entra:** `PATH_GENERATOR` (`'principal_stress'` o `'phase_field'`), el ODB sano o el campo de daño $d(x, y)$ calculado fuera de `src/` (vía UMAT o FEniCSx).
-   - **Se define / calcula:** lee coordenadas sin deformar, conectividad y valores nodales/elementales (o traza direcciones principales).
+   - **Entra:** `PATH_GENERATOR` (bandera que elige `'principal_stress'` o `'phase_field'`), el ODB sano o el campo de daño $d(x, y)$ (escalar entre 0 = sano y 1 = roto, calculado fuera de `src/` vía UMAT o FEniCSx).
+   - **Se define / calcula:** lee coordenadas sin deformar, conectividad de elementos y valores nodales/elementales de $d$ (o traza direcciones de tensión principal máxima).
    - **Sale:** el campo discreto listo para extraer la línea de fractura.
    - **Qué ocurre en detalle:** el cálculo no lineal de *phase field* no entra en `src/` para respetar la política de cero dependencias y evitar tiempos prohibitivos en Python puro; `modPhaseField.py` sólo recibe el campo resultante para procesarlo con `numpy`.
+   - **Paso a paso interno:**
+     1. Lee `config.PATH_GENERATOR`: si vale `'phase_field'`, carga la malla y el campo escalar de daño $d(x, y)$ externo; si vale `'principal_stress'`, toma el tensor de tensiones del ODB sano.
+     2. Construye la estructura de malla 2D (coordenadas nodales y conectividad) en arrays NumPy para localizar la zona de máxima solicitación o daño.
 
 2. **`2B.2` Extracción y adelgazamiento de cresta**
-   - **Entra:** el campo de daño $d$ y las banderas `PATH_DAMAGE_THRESHOLD` (0.5) y `PATH_MIN_LENGTH`.
-   - **Se define / calcula:** localiza máximos transversales donde $d \ge \text{PATH\_DAMAGE\_THRESHOLD}$, adelgaza la banda, descarta ramas menores que `PATH_MIN_LENGTH` y separa simetrías o bifurcaciones.
-   - **Sale:** las ramas ordenadas desde el concentrador.
+   - **Entra:** el campo de daño $d(x, y)$ y las banderas `PATH_DAMAGE_THRESHOLD` (umbral mínimo de daño, `0.5` por defecto) y `PATH_MIN_LENGTH` (longitud mínima para descartar ramas espurias).
+   - **Se define / calcula:** localiza máximos transversales donde $d \ge \text{PATH\_DAMAGE\_THRESHOLD}$, adelgaza la banda difusa hasta su eje, descarta ramas menores que `PATH_MIN_LENGTH` y separa simetrías o bifurcaciones.
+   - **Sale:** las ramas ordenadas de vértices desde el concentrador.
    - **Qué ocurre en detalle:** un simple contorno de nivel devolvería los dos bordes de la banda difusa de daño, no su eje central. Buscar máximos transversales y adelgazar evita falsas bifurcaciones y localiza la línea media real de la grieta.
+   - **Paso a paso interno:**
+     1. Filtra los puntos/elementos donde $d \ge \text{PATH\_DAMAGE\_THRESHOLD}$ y extrae los máximos locales en dirección transversal a la banda.
+     2. Adelgaza la nube de puntos a una polilínea de un solo trazo ordenada desde el punto de inicio en el concentrador, separando ramas si hay bifurcación o simetría y descartando las más cortas que `PATH_MIN_LENGTH`.
 
 3. **`2B.3` Simplificación RDP y parametrización**
-   - **Entra:** cada rama ordenada y `PATH_SIMPLIFY_TOLERANCE`.
-   - **Se define / calcula:** aplica **una sola vez** el algoritmo de Ramer–Douglas–Peucker para reducir vértices y parametriza la polilínea por longitud de arco $s$.
-   - **Sale:** la polilínea simplificada $\Gamma(s)$.
+   - **Entra:** cada rama ordenada y `PATH_SIMPLIFY_TOLERANCE` (tolerancia geométrica del algoritmo de simplificación).
+   - **Se define / calcula:** aplica **una sola vez** el algoritmo de Ramer–Douglas–Peucker (RDP) para reducir vértices y parametriza la polilínea por longitud de arco $s$ (distancia acumulada a lo largo de la curva).
+   - **Sale:** la polilínea simplificada $\Gamma(s)$ (lista ordenada de vértices parametrizada por $s$).
    - **Qué ocurre en detalle:** simplificar una sola vez sobre la trayectoria completa garantiza que todos los prefijos $\Gamma(s)$ queden estrictamente anidados (si se simplificara cada longitud por separado, los vértices cambiarían y $t_{SC}(s)$ podría perder su monotonicidad).
+   - **Paso a paso interno:**
+     1. Ejecuta RDP sobre la rama completa con tolerancia `PATH_SIMPLIFY_TOLERANCE`, eliminando vértices intermedios colineales o redundantes.
+     2. Calcula la longitud acumulada $s_i$ en cada vértice restante para indexar cualquier prefijo $\Gamma(s)$ mediante interpolación lineal sobre el último tramo.
 
 4. **`2B.4` Entrega de prefijos $\Gamma(s)$ a `modCrackGeometry.py`**
-   - **Entra:** $\Gamma(s)$ desde `2B.3`.
-   - **Se define / calcula:** construye la familia de prefijos en `modCrackGeometry.py` y ejecuta `minimize_cc` con XFEM sin cohesión (misma ley de criterio para todas las familias y aviso del cortante $\sigma_{nt}$).
-   - **Sale:** la grieta iniciada $\Gamma$ y su carga crítica $t_c$ hacia `2B.5` (o sólo la trayectoria evaluada si no se simula crecimiento).
+   - **Entra:** $\Gamma(s)$ (polilínea parametrizada por $s$) desde `2B.3`.
+   - **Se define / calcula:** construye la familia de prefijos en `modCrackGeometry.py` y ejecuta `minimize_cc` con XFEM sin cohesión (misma ley de criterio para todas las familias y aviso del cortante $\sigma_{nt}$ si aparece modo mixto significativo).
+   - **Sale:** la grieta iniciada $\Gamma$ (prefijo ganador $\Gamma(s_c)$) y su carga crítica $t_c$ hacia `2B.5` (o sólo la trayectoria evaluada si no se simula crecimiento).
    - **Qué ocurre en detalle:** permite comparar en igualdad de condiciones el salto y la carga de iniciación sobre trayectorias rectas, de tensiones principales y de *phase field* usando el mismo criterio acoplado.
+   - **Paso a paso interno:**
+     1. Envuelve $\Gamma(s)$ en una `CrackFamily` que, para cualquier longitud de arco candidata $s$, devuelve los tramos rectos que forman el prefijo $\Gamma(s)$.
+     2. Lanza `minimize_cc` sobre $s$ y obtiene el salto de iniciación $\Gamma$ y su multiplicador crítico $t_c$ (registrando si el cortante $\sigma_{nt}$ supera el umbral de aviso).
 
 5. **`2B.5` Arranque de `modGrowth.py`**
-   - **Entra:** la grieta inicial $\Gamma$ y el control de carga inicial $t = t_c$.
-   - **Se define / calcula:** inicializa la historia de crecimiento y fija la grieta actual de referencia.
-   - **Sale:** la configuración del primer paso hacia `2B.6`.
+   - **Entra:** la grieta inicial $\Gamma$ (tramos iniciales ya iniciados) y el control de carga inicial $t = t_c$ (nivel de carga actual).
+   - **Se define / calcula:** inicializa la historia de crecimiento (`history`) y fija la grieta actual de referencia como consolidada.
+   - **Sale:** la configuración del primer paso de propagación hacia `2B.6`.
    - **Qué ocurre en detalle:** marca el paso de la iniciación (Fases 1–2) a la propagación incremental (Fase 3), manteniendo el control de carga actual $t$ para comprobar si la grieta recién nacida es estable o sigue propagándose.
+   - **Paso a paso interno:**
+     1. Crea la lista de episodios `history` con el estado inicial `(Γ, t_c)` y fija `t = t_c` como nivel de carga de control vigente.
+     2. Marca los tramos de $\Gamma$ como `consolidated` (grieta previa existente) para el primer paso incremental.
 
 6. **`2B.6` Referencia agrietada e incrementos candidatos**
-   - **Entra:** la grieta actual consolidada y los límites `GROWTH_MIN_INCREMENT` ($\sim 3h$) y `GROWTH_MAX_INCREMENT` (ligamento).
-   - **Se define / calcula:** resuelve el modelo con la grieta actual a carga unitaria (job separado) y genera los incrementos candidatos $(\Delta a, \theta)$.
-   - **Sale:** el estado de referencia agrietado y el intervalo de búsqueda de $\Delta a$.
+   - **Entra:** la grieta actual consolidada y los límites `GROWTH_MIN_INCREMENT` (incremento mínimo resoluble, $\sim 3h$ donde $h$ es el tamaño de elemento) y `GROWTH_MAX_INCREMENT` (tope hasta el ligamento restante).
+   - **Se define / calcula:** resuelve el modelo con la grieta actual a carga unitaria (job separado) y genera los incrementos candidatos $(\Delta a, \theta)$ (avance $\Delta a$ y orientación $\theta$).
+   - **Sale:** el estado de referencia agrietado y el intervalo de búsqueda de $\Delta a \in [\text{GROWTH\_MIN\_INCREMENT}, \text{GROWTH\_MAX\_INCREMENT}]$.
    - **Qué ocurre en detalle:** se excluyen los 1–2 elementos adyacentes a la punta XFEM al leer tensiones (donde no hay enriquecimiento singular de punta y existe ruido numérico) y se garantiza que el job de referencia agrietado tenga un nombre distinto del de las candidatas para no borrarse.
+   - **Paso a paso interno:**
+     1. Lanza (o reutiliza) el job de referencia con la grieta `consolidated` en un nombre de archivo aislado (`-ref`) y extrae su perfil de tensiones descartando la zona de ruido de 1–2 elementos junto a la punta.
+     2. Construye el intervalo admisible de incrementos $[\Delta a_{\min}, \Delta a_{\max}]$ respetando `GROWTH_MIN_INCREMENT` y la distancia libre hasta el contorno (`GROWTH_MAX_INCREMENT`).
 
 7. **`2B.7` Dos umbrales: $t^\star$ y Griffith $t_G$**
-   - **Entra:** el estado de referencia agrietado y los incrementos candidatos.
-   - **Se define / calcula:** `minimize_cc` halla el mejor incremento resuelto $(\Delta a^\star, t^\star)$ usando Betti entre dos estados con grieta; por separado se estima el umbral de Griffith $t_G = \sqrt{G_c / G}$ extrapolando $G \approx 2 G_{\text{inc}}(\Delta a) - G_{\text{inc}}(2\Delta a)$.
-   - **Sale:** los umbrales $t^\star$ y $t_G$ hacia la regla de decisión.
+   - **Entra:** el estado de referencia agrietado y los incrementos candidatos $(\Delta a, \theta)$.
+   - **Se define / calcula:** `minimize_cc` halla el mejor incremento resuelto $(\Delta a^\star, t^\star)$ usando Betti entre dos estados con grieta; por separado se estima el umbral de Griffith $t_G = \sqrt{G_c / G}$ extrapolando la tasa de liberación de energía $G \approx 2 G_{\text{inc}}(\Delta a) - G_{\text{inc}}(2\Delta a)$ (a partir de incrementos incrementales $G_{\text{inc}}$).
+   - **Sale:** los dos umbrales $t^\star$ (carga mínima para un salto finito resuelto) y $t_G$ (carga crítica de propagación continua de Griffith) hacia la regla de decisión.
    - **Qué ocurre en detalle:** combinar ambos umbrales permite capturar la dualidad física del criterio acoplado: cuando la grieta ya existe y puede avanzar de forma continua, recupera el criterio clásico de Griffith ($t_G$); cuando la tensión bloquea el avance infinitesimal, predice un nuevo salto finito ($t^\star$).
+   - **Paso a paso interno:**
+     1. Ejecuta `minimize_cc` sobre $\Delta a$ tomando como estado 1 la grieta consolidada y como estado 2 la grieta con incremento $\Delta a$, obteniendo $(\Delta a^\star, t^\star)$.
+     2. Evalúa $G_{\text{inc}}(\Delta a) = RE(\Delta a) / \Delta a$ en $\Delta a$ y $2\Delta a$ cerca de la punta, extrapola $G \approx 2 G_{\text{inc}}(\Delta a) - G_{\text{inc}}(2\Delta a)$ y calcula $t_G = \sqrt{G_c / G}$ (si $G > 0$; si no, $+\infty$).
 
 8. **`2B.8` Decisión a control fijo (`GROWTH_JUMP_RULE`)**
-   - **Entra:** $t$, $t^\star$, $t_G$ y la regla activa (`'local'` o `'min_energy'`).
-   - **Se define / calcula:** si hay incremento admisible ($t_{CC} \le t$), elige el avance según `'local'` (menor $\Delta a$ admisible) o `'min_energy'` (PMTE-SC: minimiza $G_c \Delta a - t^2 R_1$ a control fijo); si la punta es subcrítica ($t_G > t$), sube el control a $\min(t^\star, t_G)$.
-   - **Sale:** el incremento propuesto $\Delta a$ y el control actualizado hacia `2B.9`.
+   - **Entra:** $t$ (carga de control actual), $t^\star$, $t_G$ y la regla activa `GROWTH_JUMP_RULE` (`'local'` o `'min_energy'`).
+   - **Se define / calcula:** si hay incremento admisible ($t_{CC} \le t$), elige el avance según `'local'` (menor $\Delta a$ admisible) o `'min_energy'` (PMTE-SC: minimiza $G_c \Delta a - t^2 R_1$ a control fijo, donde $R_1$ es la energía liberada a $t=1$); si la punta es subcrítica ($t_G > t$), sube el control a $\min(t^\star, t_G)$.
+   - **Sale:** el incremento propuesto $\Delta a$ y el nivel de control actualizado $t$ hacia `2B.9`.
    - **Qué ocurre en detalle:** distingue explícitamente entre muestrear una rama continua estable de Griffith (cuando manda $t_G$ con $dG/da < 0$) y dar un salto discreto a carga constante o creciente.
+   - **Paso a paso interno:**
+     1. Comprueba si a la carga actual $t$ existen incrementos con $t_{CC}(\Delta a) \le t$. Si los hay, selecciona $\Delta a$ con `'local'` (menor $\Delta a$ válido) o `'min_energy'` (mínimo de $G_c\,\Delta a - t^2\,R_1(\Delta a)$).
+     2. Si ningún incremento es admisible a $t$, compara $t^\star$ y $t_G$: actualiza $t \leftarrow \min(t^\star, t_G)$ y adopta el avance correspondiente (salto finito si manda $t^\star$, avance mínimo estable si manda $t_G$).
 
 9. **`2B.9` Comprobación de parada**
-   - **Entra:** el incremento propuesto, la geometría cortada en XFEM y los topes `GROWTH_MAX_STEPS` y `GROWTH_MAX_LOAD`.
+   - **Entra:** el incremento propuesto $\Delta a$, la geometría cortada en XFEM y los topes `GROWTH_MAX_STEPS` (máximo de pasos de crecimiento) y `GROWTH_MAX_LOAD` (carga máxima admisible).
    - **Se define / calcula:** verifica que el avance cambie realmente los elementos cortados por XFEM y que no se haya alcanzado contorno/ligamento, paso máximo, carga máxima ni evento no resuelto.
    - **Sale:** si continúa («sí»), pasa a `2B.10`; si se detiene («no»), cierra el bucle en `2B.11`.
    - **Qué ocurre en detalle:** en XFEM, dos longitudes nominales muy próximas pueden cortar exactamente los mismos elementos; comprobar que el corte cambia evita bucles sin progreso físico real.
+   - **Paso a paso interno:**
+     1. Comprueba si el conjunto de elementos enriquecidos por XFEM crece respecto a la grieta consolidada actual.
+     2. Verifica las condiciones de parada (`step >= GROWTH_MAX_STEPS`, `t > GROWTH_MAX_LOAD`, alcance del contorno/ligamento o evento numérico no resuelto): si alguna se cumple sale a `2B.11`; si no, avanza a `2B.10`.
 
 10. **`2B.10` Consolidación y registro (`consolidate()`)**
-    - **Entra:** la grieta actual y el incremento validado $\Delta a$.
-    - **Se define / calcula:** llama a `FFM_Crack.consolidate()` para mover el tramo candidato a `consolidated` y guarda el episodio (carga, longitud, umbrales, energías y clasificación continuo/salto).
+    - **Entra:** la grieta actual (`FFM_Crack`) y el incremento validado $\Delta a$.
+    - **Se define / calcula:** llama a `FFM_Crack.consolidate()` para mover el tramo candidato a `consolidated` y guarda el episodio en `history` (carga `t`, longitud total, umbrales $t^\star$ y $t_G$, energías `RE`/`DE` y clasificación `'continuous'`/`'jump'`).
     - **Sale:** la nueva grieta actual consolidada de vuelta a `2B.6`.
     - **Qué ocurre en detalle:** al consolidar el incremento, el tramo pasa a formar parte de la geometría fija de referencia para el siguiente paso, asegurando que en adelante `evaluate_DE` sólo cobre la energía superficial de los incrementos nuevos.
+    - **Paso a paso interno:**
+      1. Ejecuta `crack.consolidate()` para trasladar los tramos de `candidates` a `consolidated` y vaciar `candidates`.
+      2. Añade el diccionario del episodio actual a `history` y vuelve a `2B.6` para el siguiente paso.
 
 11. **`2B.11` Historia y curva final (`modVisualization.py`)**
-    - **Entra:** la serie completa de episodios consolidados.
+    - **Entra:** `history` (serie completa de episodios consolidados).
     - **Se define / calcula:** genera la tabla de historia y la gráfica carga–longitud de crecimiento.
-    - **Sale:** las figuras y registros finales de la Fase 3.
+    - **Sale:** las figuras y registros finales de la Fase 3 (`growth-curve.png` y resumen tabular).
     - **Qué ocurre en detalle:** permite contrastar la curva carga–longitud obtenida por el bucle FFM frente a la propagación propia de Abaqus/Standard.
+    - **Paso a paso interno:**
+      1. Extrae de `history` los pares `(longitud_total, carga_t)` y su clasificación por episodio (`'continuous'` o `'jump'`).
+      2. Entrega los datos a `modVisualization.py` para exportar la tabla de episodios y la gráfica carga–longitud.
 
 #### Diagrama (Subesquema 2B)
 
@@ -839,64 +903,98 @@ flowchart TD
 #### Paso a paso bloque a bloque (Subesquema 2C · 10 bloques)
 
 1. **`2C.1` Validación de `FFMConfig`**
-   - **Entra:** las constantes de `src/modConfig.py` y las sobrescrituras del usuario (p. ej. `OPTIMIZER='crossing'`).
-   - **Se define / calcula:** valida literales, rangos y booleanos con `_CHOICES`, `_NUMBERS` y `_BOOLEANS`.
-   - **Sale:** la instantánea de solo lectura `config` hacia el arranque y `minimize_cc`.
+   - **Entra:** las constantes por defecto de `src/modConfig.py` y las sobrescrituras del usuario (`**overrides`, p. ej. `OPTIMIZER='crossing'`).
+   - **Se define / calcula:** valida literales, rangos y booleanos con las tablas `_CHOICES` (opciones de texto permitidas), `_NUMBERS` (tipo, mínimo, máximo y si admite `None`) y `_BOOLEANS` (banderas `True`/`False`), listadas en `_NAMES` (tupla ordenada de todas las banderas válidas).
+   - **Sale:** la instantánea de solo lectura `config` (con `__slots__ = _NAMES` para impedir modificaciones posteriores) hacia el arranque y `minimize_cc`.
    - **Qué ocurre en detalle:** convierte primero los escalares de NumPy a `int`/`float` de Python para validar desbordamientos y asegurar que luego puedan serializarse en JSON sin errores. Si una bandera es inválida, lanza `ValueError` al instante antes de abrir Abaqus.
+   - **Paso a paso interno:**
+     1. Comprueba `unknown = sorted(set(overrides) - set(_NAMES))` (si hay alguna bandera inexistente, lanza `ValueError`).
+     2. Recorre cada `name` de `_NAMES`, toma el valor sobrescrito o el valor por defecto del módulo y lo pasa por `_choice`, `_number` o comprobación estricta `isinstance(value, bool)`.
+     3. Guarda los atributos con `object.__setattr__` y bloquea `__setattr__`/`__delattr__` con `AttributeError`.
 
 2. **`2C.2` Arranque sin grieta (`ensure_uncracked_job` + `stress_profile`)**
-   - **Entra:** `OriginalModel`, extremos del camino y `config`.
+   - **Entra:** `OriginalModel` (`FFM_InputModel`), extremos del camino candidato (`point1`, `point2`) y `config` (`FFMConfig`).
    - **Se define / calcula:** resuelve o valida `-EC-without.odb` y construye un único objeto `stress_profile` con la curva $t_{SC}(L)$, si es no decreciente y su rango finito.
-   - **Sale:** el ODB sano validado y `stress_profile`.
+   - **Sale:** el ODB sano validado en disco y `stress_profile` (perfil precalculado de tensiones y $t_{SC}$).
    - **Qué ocurre en detalle:** resuelve dos problemas del código actual: permite conocer $t_{SC}(L)$ en una carpeta limpia antes de lanzar ningún análisis con grieta, y garantiza una sola fuente de verdad para que la estrategia de búsqueda y `Compute_crit_factor_FFM` devuelvan exactamente el mismo $t_{SC}$.
+   - **Paso a paso interno:**
+     1. `ensure_uncracked_job(OriginalModel, config)` comprueba el estado de `-EC-without.odb` frente a la huella SHA-256 del `.inp` y lo ejecuta si falta o cambió.
+     2. `stress_profile(...)` muestrea las tensiones a lo largo del tramo máximo en una sola pasada y precalcula la curva $t_{SC}(L)$, la bandera booleana `is_nondecreasing` y el subintervalo finito donde $\sigma_{nn} > 0$.
 
 3. **`2C.3` Envoltorio `CachedObjective`**
-   - **Entra:** `objective`, `bounds`, `config`, `stress_profile`, `trace_path` y `on_best`.
-   - **Se define / calcula:** envuelve cada llamada con clave física redondeada a 12 cifras significativas, descuenta presupuesto hasta `MAX_EVALUATIONS`, escribe `ffm-trace.json` de forma atómica tras cada análisis y dispara `on_best` al mejorar la regla común.
-   - **Sale:** el objeto `problem` limpio que reciben las estrategias.
+   - **Entra:** `objective` (función de evaluación), `bounds` (límites del dominio), `config`, `stress_profile`, `trace_path` (ruta de `ffm-trace.json`) y `on_best` (callback para guardar el ODB ganador).
+   - **Se define / calcula:** envuelve cada llamada con clave física redondeada a 12 cifras significativas, descuenta presupuesto hasta `MAX_EVALUATIONS` (tope de análisis con grieta permitidos), escribe `ffm-trace.json` de forma atómica tras cada análisis y dispara `on_best` al mejorar la regla común.
+   - **Sale:** el objeto `problem` limpio que reciben las estrategias de optimización.
    - **Qué ocurre en detalle:** la estrategia nunca ve archivos, ODBs ni la traza JSON; sólo pide evaluar una candidata `x` a `problem`. Si `x` ya se evaluó (como ocurrió 4 veces en la ejecución de referencia del Ejemplo 2), la caché devuelve el resultado guardado sin lanzar Abaqus y lo anota aparte en los contadores.
+   - **Paso a paso interno:**
+     1. Normaliza `x` a una clave física redondeada a 12 cifras significativas y consulta el diccionario interno de caché (si `EVALUATION_CACHE=True`).
+     2. Si hay acierto de caché, incrementa `cache_hits` y devuelve el resultado previo sin lanzar Abaqus; si es nueva, verifica `launches < MAX_EVALUATIONS`, llama a `objective(x)` e incrementa `launches`.
+     3. Registra el evento en `ffm-trace.json` (si `EVALUATION_TRACE=True`), actualiza la mejor evaluación según la regla única de selección y, si mejora, llama a `on_best(evaluation)`.
 
 4. **`2C.4` Despacho en `STRATEGIES`**
-   - **Entra:** `problem` y `config.OPTIMIZER`.
+   - **Entra:** `problem` (envoltorio `CachedObjective`) y `config.OPTIMIZER` (nombre de la estrategia elegida).
    - **Se define / calcula:** selecciona en el diccionario `STRATEGIES` la función asociada al nombre de la bandera.
    - **Sale:** bifurca hacia `'crossing'` (`2C.5`) o hacia las demás estrategias (`2C.7`).
    - **Qué ocurre en detalle:** añadir una nueva estrategia en el futuro sólo requiere registrar una función `strategy(problem, config) -> OptimizationResult` en `STRATEGIES` y añadir su nombre en `_CHOICES['OPTIMIZER']`.
+   - **Paso a paso interno:**
+     1. Consulta `strategy_fn = STRATEGIES[config.OPTIMIZER]`.
+     2. Invoca `strategy_fn(problem, config)` sobre la interfaz unificada `problem`.
 
 5. **`2C.5` Recorte y barrido inicial de `'crossing'`**
-   - **Entra:** `problem`, `stress_profile` y `CROSSING_SWEEP_POINTS` (4 por defecto).
-   - **Se define / calcula:** comprueba que $t_{SC}(L)$ no decrece, recorta al tramo finito $[l_{\min}, l_{\text{fin}}]$ y evalúa puntos en escala logarítmica clasificándolos en `'energía'`, `'tensión'` o `'incierto'` según `CROSSING_NOISE_MARGIN` ($\eta$), parando en el primer `'tensión'`.
-   - **Sale:** el primer intervalo `[a, b]` que encierra el cruce o un motivo de parada temprana.
+   - **Entra:** `problem`, `stress_profile` y `CROSSING_SWEEP_POINTS` (número de puntos del barrido inicial, `4` por defecto).
+   - **Se define / calcula:** comprueba que $t_{SC}(L)$ no decrece, recorta al tramo finito $[l_{\min}, l_{\text{fin}}]$ y evalúa puntos en escala logarítmica clasificándolos en `'energía'`, `'tensión'` o `'incierto'` según `CROSSING_NOISE_MARGIN` ($\eta$, margen de ruido en $\ln t_{EC}$), parando en el primer `'tensión'`.
+   - **Sale:** el primer intervalo `[a, b]` que encierra el cruce o un motivo de parada temprana (`stop_reason` / `fallback_recommended`).
    - **Qué ocurre en detalle:** como $t_{SC}(L)$ no decrece con la longitud, a la derecha de cualquier punto donde ya manda la tensión ($t_{SC} \ge t_{EC}$), el criterio acoplado $t_{CC} = \max(t_{SC}, t_{EC})$ nunca puede mejorar: esa poda exacta ahorra evaluar toda la parte derecha del intervalo.
+   - **Paso a paso interno:**
+     1. Verifica `stress_profile.is_nondecreasing`; si decrece (caso incompatible con la poda exacta), marca `fallback_recommended = True` y sale.
+     2. Recorta el dominio al rango finito $[l_{\min}, l_{\text{fin}}]$ donde $t_{SC} < \infty$ y genera `CROSSING_SWEEP_POINTS` puntos espaciados logarítmicamente.
+     3. Evalúa de izquierda a derecha comparando $\ln t_{SC} - \ln t_{EC}$ frente a $\pm\eta$ (`CROSSING_NOISE_MARGIN`), deteniéndose en cuanto encuentra un punto clasificado como `'tensión'` para formar el intervalo `[a, b]`.
 
 6. **`2C.6` Refinamiento, sonda, valles y certificación**
-   - **Entra:** los puntos del barrido y `[a, b]`.
-   - **Se define / calcula:** refina la raíz de $h(l) = \ln t_{SC}(l) - \ln t_{EC}(l)$ con **Brent** (o bisección sobre los bordes de ruido si hay puntos inciertos por $\eta$), lanza una sonda a la izquierda de `a`, refina posibles valles por **sección áurea** y, si `CROSSING_CERTIFY=True`, cierra la cota global por celdas.
-   - **Sale:** el resultado de `'crossing'` hacia la comprobación de respaldo (`2C.8`).
+   - **Entra:** los puntos del barrido y el intervalo `[a, b]`.
+   - **Se define / calcula:** refina la raíz de $h(l) = \ln t_{SC}(l) - \ln t_{EC}(l)$ con el método de **Brent** (o bisección sobre los bordes de ruido si hay puntos inciertos por $\eta$), lanza una sonda a la izquierda de `a`, refina posibles valles por **sección áurea** y, si `CROSSING_CERTIFY=True`, cierra la cota global por celdas.
+   - **Sale:** el resultado parcial de `'crossing'` hacia la comprobación de respaldo (`2C.8`).
    - **Qué ocurre en detalle:** usar $\eta > 0$ evita que el algoritmo persiga falsos mínimos provocados por el escalonado discreto de la malla XFEM (diente de sierra). Si se deja `CROSSING_CERTIFY=False`, se queda en ~8 análisis en el ejemplo; si se activa, refina las celdas abiertas hasta certificar la brecha global en todo $[l_{\min}, l_{\text{fin}}]$.
+   - **Paso a paso interno:**
+     1. Resuelve $h(l) = 0$ dentro de `[a, b]` mediante Brent (o bisección si interviene la banda $\pm\eta$) hasta cumplir `LENGTH_TOLERANCE` o `FACTOR_TOLERANCE`.
+     2. Lanza una sonda a la izquierda de `a` para comprobar que no exista un valle energético por debajo del cruce; si lo hay, lo refina por sección áurea.
+     3. Si `CROSSING_CERTIFY=True`, subdivide las celdas restantes del intervalo hasta cerrar la cota superior/inferior global o agotar `MAX_EVALUATIONS`.
 
 7. **`2C.7` Estrategias alternativas**
-   - **Entra:** `problem` cuando `OPTIMIZER` es `'golden'`, `'bayesian'` o `'nested'`.
+   - **Entra:** `problem` cuando `OPTIMIZER` es `'golden'` (sección áurea), `'bayesian'` (optimizador actual intacto) o `'nested'` (anidada multiparámetro para Fase 2).
    - **Se define / calcula:** ejecuta la estrategia elegida (`'bayesian'` llama intacta a `bayesian_optimization` guardando y restaurando el estado global de `random`).
    - **Sale:** el resultado de la estrategia hacia `2C.8`.
    - **Qué ocurre en detalle:** antes de llamar a `'bayesian'` se recorta el intervalo a la zona donde $t_{SC}$ es finito (conocida sin lanzar Abaqus) para proteger sus Procesos Gaussianos frente a valores `inf` en zonas comprimidas.
+   - **Paso a paso interno:**
+     1. Si es `'bayesian'`, recorta `bounds` al rango finito, guarda el estado de `random` (aplicando `RANDOM_SEED` si no es `None`), ejecuta `bayesian_optimization` sobre `problem` y restaura el estado previo de `random`.
+     2. Si es `'golden'` o `'nested'`, ejecuta la búsqueda de sección áurea 1D o el bucle exterior/interior multiparámetro consumiendo presupuesto de `problem`.
 
 8. **`2C.8` Decisión de respaldo**
-   - **Entra:** el resultado de la estrategia primaria y `config.OPTIMIZER_FALLBACK`.
-   - **Se define / calcula:** comprueba únicamente `result.fallback_recommended` y que exista un respaldo distinto con presupuesto disponible.
+   - **Entra:** el resultado de la estrategia primaria (`result`) y `config.OPTIMIZER_FALLBACK` (estrategia de respaldo o `None`).
+   - **Se define / calcula:** comprueba únicamente `result.fallback_recommended` (bandera explícita devuelta por la estrategia primaria) y que exista un respaldo distinto con presupuesto disponible (`launches < MAX_EVALUATIONS`).
    - **Sale:** pasa a `2C.9` («sí») o directamente a `2C.10` («no»).
    - **Qué ocurre en detalle:** no basta que la búsqueda no haya convergido para activar el respaldo (por ejemplo, quedar limitado por ruido o sin presupuesto al certificar no lo pide); sólo se activa ante casos previstos como un perfil de tensión decreciente o agotar el presupuesto antes de resolver el cruce.
+   - **Paso a paso interno:**
+     1. Evalúa `if result.fallback_recommended and config.OPTIMIZER_FALLBACK not in (None, config.OPTIMIZER) and problem.remaining > 0:`.
+     2. Si se cumple, entra en `2C.9`; en caso contrario salta directo a `2C.10`.
 
 9. **`2C.9` Ejecución del respaldo (`OPTIMIZER_FALLBACK`)**
    - **Entra:** el mismo `problem` con la caché ya poblada por la primera estrategia.
-   - **Se define / calcula:** ejecuta la estrategia de respaldo aprovechando la caché para no repetir análisis ya evaluados y toma la mejor evaluación global de ambas.
+   - **Se define / calcula:** ejecuta `STRATEGIES[config.OPTIMIZER_FALLBACK]` aprovechando la caché para no repetir análisis ya evaluados y toma la mejor evaluación global de ambas.
    - **Sale:** los datos finales con `fallback_used = True` hacia `2C.10`.
    - **Qué ocurre en detalle:** el resultado siempre indica qué estrategia produjo el valor final y por qué se activó el respaldo, evitando respaldos silenciosos que ocultarían problemas del modelo o de la configuración.
+   - **Paso a paso interno:**
+     1. Llama a `STRATEGIES[config.OPTIMIZER_FALLBACK](problem, config)` reutilizando los resultados ya cacheados en `problem`.
+     2. Compara el ganador del respaldo con el de la estrategia primaria según la regla única de selección y anota `fallback_used = True` junto con el motivo.
 
 10. **`2C.10` Construcción de `OptimizationResult`**
-    - **Entra:** la mejor evaluación seleccionada, historial, brechas y contadores.
-    - **Se define / calcula:** empaqueta `x`, `factor`, `factor_upper`, `stop_reason`, `scenario`, `gaps` y contadores (`requests`, `cache_hits`, `launches`).
+    - **Entra:** la mejor evaluación seleccionada, historial, brechas y contadores de `problem`.
+    - **Se define / calcula:** empaqueta `x` (parámetro/longitud ganadora), `factor` (factor crítico acoplado $t_{CC}$), `factor_upper` (cota superior si hay margen $\eta$), `stop_reason` (motivo de parada), `scenario` (escenario detectado: cruce, valle, etc.), `gaps` (brechas de error) y contadores (`requests`: peticiones de la estrategia; `cache_hits`: aciertos de caché; `launches`: ejecuciones reales en Abaqus).
     - **Sale:** `OptimizationResult` hacia `exampleN.py` y la visualización.
     - **Qué ocurre en detalle:** expone además los métodos `lengths()` y `factors()` para mantener compatibilidad directa con `CrackResults.show`, permitiendo marcar en la gráfica exactamente la candidata devuelta.
+    - **Paso a paso interno:**
+      1. Construye e instancia `OptimizationResult(...)` con todos los campos, la traza de evaluaciones y los contadores de `problem`.
+      2. Devuelve el objeto `result` a `exampleN.py` (o a `modGrowth.py` / `modPhaseField.py`).
 
 #### Diagrama (Subesquema 2C)
 
@@ -922,46 +1020,68 @@ flowchart TD
 #### Paso a paso bloque a bloque (Subesquema 2D · 7 bloques)
 
 1. **`2D.1` Parámetros de diseño**
-   - **Entra:** el vector candidato `x` generado por `minimize_cc` (p. ej. `L`, `(θ, L)`, `(s, θ, L)` o arco `s`).
-   - **Se define / calcula:** valida forma y límites frente a la familia configurada.
-   - **Sale:** los parámetros listos para construir la geometría de grieta.
+   - **Entra:** el vector candidato `x` generado por `minimize_cc` (p. ej. `L`, `(θ, L)`, `(s, θ, L)` o longitud de arco `s`).
+   - **Se define / calcula:** valida forma, dimensión y límites frente a la familia configurada.
+   - **Sale:** los parámetros validados listos para construir la geometría de grieta.
    - **Qué ocurre en detalle:** permite pasar de una única variable de longitud en 1D a búsquedas multiparámetro (como ángulo de salida y longitud en una entalla) sin cambiar la interfaz de `minimize_cc`.
+   - **Paso a paso interno:**
+     1. Comprueba que la longitud del vector `x` coincide con el número de parámetros esperados por la `CrackFamily`.
+     2. Verifica que cada componente de `x` cae dentro de sus límites admisibles (incluyendo límites dependientes como `[l_min(ext), l_max(ext)]` cuando varía el ángulo o la posición inicial).
 
 2. **`2D.2` Traducción geométrica (`modCrackGeometry.py` · `CrackFamily`)**
-   - **Entra:** el vector de parámetros y la familia seleccionada (rayo desde punto/contorno, par simétrico o prefijo de polilínea).
-   - **Se define / calcula:** declara tipos (`'angle'`, `'position'`, `'length'`), límites `[l_min(ext), l_max(ext)]` y traduce los parámetros a tuplas `(p1, p2, seg_type)`.
+   - **Entra:** el vector de parámetros `x` validado y la familia seleccionada (`CrackFamily`: rayo desde punto/contorno, par simétrico o prefijo de polilínea).
+   - **Se define / calcula:** declara tipos (`'angle'`, `'position'`, `'length'`), límites `[l_min(ext), l_max(ext)]` y traduce los parámetros a tuplas `(p1, p2, seg_type)` (punto inicial, punto final y tipo de tramo `'consolidated'` o `'candidate'`).
    - **Sale:** un objeto `FFM_Crack` (con listas `consolidated` y `candidates`) hacia `FFMcracking.py`.
    - **Qué ocurre en detalle:** adopta el diseño limpio de la grieta dividida en tramos ya existentes (`consolidated`) y tramos candidatos nuevos (`candidates`), manteniendo retrocompatibilidad con `FFM_Crack([p1, p2])` de los ejemplos originales.
+   - **Paso a paso interno:**
+     1. `CrackFamily` evalúa las fórmulas geométricas correspondientes a `x` (por ejemplo `p2 = p1 + L * (cos θ, sin θ, 0)` o interpolación sobre $\Gamma(s)$).
+     2. Construye y devuelve `FFM_Crack` con los tramos previos en `consolidated` y los nuevos en `candidates`.
 
 3. **`2D.3` Resolución en Abaqus y extracción global (`FFMcracking.py`)**
-   - **Entra:** `FFM_Crack`, el estado de referencia y `config`.
+   - **Entra:** `FFM_Crack`, el estado de referencia (`OriginalModel` o referencia consolidada) y `config` (`FFMConfig`).
    - **Se define / calcula:** ejecuta un job candidato aislado (sin colisión de nombres y con comprobación de terminación), extrae las tensiones globales cartesianas del estado de referencia una sola vez y las rota con `numpy` a la normal de cada tramo.
-   - **Sale:** las tensiones rotadas por tramo hacia `2D.4` y el ODB con grieta + desplazamientos/fuerzas hacia `2D.5`.
+   - **Sale:** las tensiones locales rotadas por tramo (`[stt, snn, stn]`) hacia `2D.4` y el ODB con grieta + desplazamientos/fuerzas `(U, RF, NFORC)` hacia `2D.5`.
    - **Qué ocurre en detalle:** rotar las tensiones globales en `numpy` evita depender de `CSYS-1` en el visor de Abaqus y funciona de forma uniforme para grietas inclinadas o polilíneas de varios tramos. Además, el dominio XFEM se restringe a los elementos sólidos compatibles (excluyendo cuerpos rígidos o geometrías auxiliares).
+   - **Paso a paso interno:**
+     1. Lanza el job candidato con nombre aislado, verifica su estado en `.sta`/Abaqus y abre el ODB bajo `try/finally` garantizando el cierre y restaurando `os.chdir`.
+     2. Lee las tensiones globales del estado de referencia (si no vienen ya en `stress_profile`) y aplica la matriz de rotación 2D en `numpy` según la dirección de cada tramo de `candidates`.
+     3. Extrae desplazamientos y fuerzas de contorno identificando cada nodo por su par físico `(instancia, etiqueta)` en doble precisión.
 
 4. **`2D.4` Criterio tensional (`modCriteria.py`)**
-   - **Entra:** las tensiones locales rotadas y `config.STRESS_CRITERION`.
-   - **Se define / calcula:** aplica la variante elegida (`'point'`, `'average'` o `'quadratic'`) y verifica admisibilidad.
+   - **Entra:** las tensiones locales rotadas (`stt`, `snn`, `stn`), propiedades de resistencia (`sigmac`, `tauc`) y `config.STRESS_CRITERION`.
+   - **Se define / calcula:** aplica la variante elegida (`'point'`, `'average'` o `'quadratic'`) y verifica admisibilidad (exigiendo tensión positiva donde corresponda).
    - **Sale:** el factor tensional `t_SC` hacia `2D.7`.
    - **Qué ocurre en detalle:** mientras `'point'` y `'quadratic'` garantizan por construcción que $t_{SC}$ no decrece al alargar la grieta, el criterio medio `'average'` puede decrecer localmente; el perfil avisa de esa propiedad para que `minimize_cc` sepa si puede podar con `'crossing'` o debe usar respaldo.
+   - **Paso a paso interno:**
+     1. Selecciona la ley según `config.STRESS_CRITERION`: puntual ($\min \sigma_{nn} > 0$), promediada ($\bar{\sigma}_{nn}(l)$ sobre el tramo) o cuadrática de modo mixto (combinando $\sigma_{nn}/\sigma_c$ y $\sigma_{nt}/\tau_c$).
+     2. Calcula y devuelve `t_SC` (o `float('inf')` si el tramo no es admisible a carga positiva).
 
 5. **`2D.5` Energía liberada y disipada (`evaluate_RE`, `evaluate_DE`)**
-   - **Entra:** los dos ODB (referencia y candidata) y los tramos de `FFM_Crack.candidates`.
-   - **Se define / calcula:** `evaluate_DE` mide únicamente los tramos candidatos; `evaluate_RE` calcula Betti con su signo sobre nodos físicos `(instancia, etiqueta)` (lanzando `NegativeEnergyError` si $RE < -\varepsilon_{RE} T$).
-   - **Sale:** `RE` con signo y `DE` hacia `2D.6`.
+   - **Entra:** los dos ODB (estado 1 de referencia y estado 2 agrietado) y los tramos de `FFM_Crack.candidates`.
+   - **Se define / calcula:** `evaluate_DE` mide únicamente los tramos candidatos; `evaluate_RE` calcula Betti con su signo sobre nodos físicos `(instancia, etiqueta)` (lanzando `NegativeEnergyError` si $RE < -\varepsilon_{RE} T$, donde $\varepsilon_{RE}$ es la tolerancia numérica y $T$ la escala de trabajo del contorno).
+   - **Sale:** `RE` con signo (energía potencial elástica liberada) y `DE` (energía superficial disipada) hacia `2D.6`.
    - **Qué ocurre en detalle:** dejar de tomar el valor absoluto en `DE / RE` evita que una energía liberada negativa por un error del modelo produzca un factor positivo falso. Si $|RE| \le \varepsilon_{RE} T$, la energía liberada no se distingue de cero y se asigna $t_{EC} = \infty$.
+   - **Paso a paso interno:**
+     1. `evaluate_DE` suma las longitudes efectivas de `FFM_Crack.candidates` dentro del sólido y las multiplica por la tenacidad aplicable.
+     2. `evaluate_RE` evalúa Betti con signo sobre los nodos `(instancia, etiqueta)` y compara frente a la escala numérica $\varepsilon_{RE} T$: lanza `NegativeEnergyError` si es claramente negativa o la marca como nula si $|RE| \le \varepsilon_{RE} T$.
 
 6. **`2D.6` Criterio energético (`modCriteria.py`)**
-   - **Entra:** `RE`, `DE`, propiedades de tenacidad y `config.ENERGY_CHECK`.
-   - **Se define / calcula:** calcula $t_{EC} = \sqrt{DE / RE}$, ejecuta la comprobación cruzada con `ALLSE` (condicionada a `ALLAE`) si `ENERGY_CHECK=True` y, como ampliación, soporta tenacidad por modo $G_c(\psi)$.
+   - **Entra:** `RE`, `DE`, propiedades de tenacidad (`Gc1`, `Gc2`), `config.ENERGY_CHECK` y métricas energéticas globales (`ALLSE`, `ALLAE`).
+   - **Se define / calcula:** calcula $t_{EC} = \sqrt{DE / RE}$, ejecuta la comprobación cruzada con `ALLSE` (energía de deformación elástica total, condicionada a `ALLAE`, energía artificial de reloj de arena) si `ENERGY_CHECK=True` y, como ampliación, soporta tenacidad por modo $G_c(\psi)$ (función de la mixticidad de modo $\psi$).
    - **Sale:** el factor energético `t_EC` y métricas de energía hacia `2D.7`.
    - **Qué ocurre en detalle:** concentra toda la evaluación energética en un módulo independiente, dejando `FFMcracking.py` enfocado únicamente en interactuar con Abaqus y extraer los campos físicos.
+   - **Paso a paso interno:**
+     1. Si `RE > 0`, calcula $t_{EC} = \sqrt{DE / RE}$; si `RE` es indistinguible de cero, devuelve `float('inf')`.
+     2. Si `config.ENERGY_CHECK=True`, contrasta `RE` con la variación de `ALLSE` (comprobando `ALLAE`) y anota la discrepancia en las métricas.
 
 7. **`2D.7` Retorno acoplado**
    - **Entra:** `t_SC`, `t_EC` y los datos intermedios de `2D.3`–`2D.6`.
-   - **Se define / calcula:** calcula `t_CC = max(t_SC, t_EC)` y rellena `details` (`RE`, `DE`, longitud medida, estado y tiempo).
+   - **Se define / calcula:** calcula `t_CC = max(t_SC, t_EC)` y rellena el diccionario `details` (`RE`, `DE`, longitud medida, `status` y tiempo de ejecución).
    - **Sale:** `[t_CC, t_SC, t_EC]` y `details` hacia `minimize_cc`.
    - **Qué ocurre en detalle:** mantiene la firma de retorno de tres factores compatible con los ejemplos existentes, pero añade el diccionario opcional `details` para que la traza JSON y las cotas por celdas de `'crossing'` conozcan $RE$, $DE$ y la longitud efectiva medida.
+   - **Paso a paso interno:**
+     1. Calcula `t_CC = max(t_SC, t_EC)` y actualiza `details` con las magnitudes escalares de energía, longitud y diagnóstico.
+     2. Devuelve `[t_CC, t_SC, t_EC]` (y `details` por referencia o en la tupla `(factors, details)`).
 
 #### Diagrama (Subesquema 2D)
 
@@ -983,46 +1103,66 @@ flowchart TD
 #### Paso a paso bloque a bloque (Subesquema 2E · 7 bloques)
 
 1. **`2E.1` Registro en `ffm-trace.json`**
-   - **Entra:** cada evento de evaluación (`index`, `x`, `source`, `status`, `[t_CC, t_SC, t_EC]`, `details`), la configuración efectiva `config.as_dict()` y `counters`.
+   - **Entra:** cada evento de evaluación (`index` ordinal, `x` vector candidato, `source` caché o Abaqus, `status` estado de validez, `[t_CC, t_SC, t_EC]`, `details`), la configuración efectiva `config.as_dict()` (diccionario serializable de `FFMConfig`) y `counters` (`requests`, `cache_hits`, `launches`).
    - **Se define / calcula:** si `EVALUATION_TRACE=True` y `trace_path` está definido, actualiza de forma atómica el JSON (vía archivo temporal en la misma carpeta) usando `allow_nan=False` (valores no finitos como `null` con su `status`).
    - **Sale:** el archivo `ffm-trace.json` siempre completo en disco tras cada evaluación.
    - **Qué ocurre en detalle:** separa explícitamente `requests`, `cache_hits` y `launches` para poder medir cuánto ahorro aporta la estrategia y cuánto la caché, y permite reconstruir o auditar cualquier ejecución aunque Abaqus falle a mitad.
+   - **Paso a paso interno:**
+     1. Comprueba `if config.EVALUATION_TRACE and trace_path is not None:`: serializa los no finitos (`inf`/`nan`) a `None` (`null` en JSON) conservando el campo `status`.
+     2. Escribe la estructura completa (`config`, `counters`, `evaluations`) en un archivo temporal en la misma carpeta con `json.dump(..., allow_nan=False)` y lo renombra atómicamente sobre `trace_path`.
 
 2. **`2E.2` Callback `on_best` desde `minimize_cc`**
    - **Entra:** cada nueva evaluación completada por `CachedObjective`.
-   - **Se define / calcula:** aplica la regla única de selección: menor valor de selección (factor acoplado o `factor_upper` con margen $\eta$); en 1D no decreciente favorece al extremo $b$ en empates, y en el resto a la menor longitud.
-   - **Sale:** la señal `on_best(evaluation)` hacia `exampleN.py` únicamente cuando esa evaluación pasa a ser la mejor global.
+   - **Se define / calcula:** aplica la regla única de selección: menor valor de selección (factor acoplado `t_CC` o `factor_upper` con margen $\eta$); en 1D no decreciente favorece al extremo $b$ en empates, y en el resto a la menor longitud.
+   - **Sale:** la señal `on_best(evaluation)` (llamada al callback con la evaluación ganadora) hacia `exampleN.py` únicamente cuando esa evaluación pasa a ser la mejor global.
    - **Qué ocurre en detalle:** centralizar esta regla en `minimize_cc` garantiza que el resultado devuelto, la traza JSON y el ODB guardado señalen exactamente a la misma candidata, incluso con margen de ruido o respaldo.
+   - **Paso a paso interno:**
+     1. Calcula la clave de ordenación de `evaluation` según la regla única (valor de selección + criterio de desempate).
+     2. Si supera a la mejor evaluación guardada hasta ese instante, actualiza el mejor interno y ejecuta `on_best(evaluation)`.
 
 3. **`2E.3` Copia sin comparar (`results.save()`)**
    - **Entra:** el aviso de `on_best` mientras el ODB candidato sigue en disco.
-   - **Se define / calcula:** copia el ODB ganador vía `.tmp` a `compFiles/visualization/crack.odb` sin volver a comparar factores (y `save_if_best` rechaza además factores no finitos en llamadas directas).
-   - **Sale:** el ODB de la mejor evaluación preservado para posproceso.
+   - **Se define / calcula:** copia el ODB ganador vía `.tmp` (`pending_path`) a `compFiles/visualization/crack.odb` sin volver a comparar factores (y `save_if_best` rechaza además factores no finitos en llamadas directas).
+   - **Sale:** el ODB de la mejor evaluación preservado para posproceso (`snapshot_ready = True`).
    - **Qué ocurre en detalle:** evita que la regla de desempate o el margen de ruido de `minimize_cc` entren en conflicto con una comparación simplista dentro de `CrackResults`.
+   - **Paso a paso interno:**
+     1. En `results.save()`, copia `self.source` a `self.odb_path + '.tmp'`, cierra si estaba abierto en `session.odbs`, sustituye `self.odb_path` y marca `self.snapshot_ready = True`.
+     2. En llamadas directas a `save_if_best(factor)` (compatibilidad con el Ejemplo 1), rechaza además `inf`/`nan` antes de copiar.
 
 4. **`2E.4` Punto de entrada `results.show(..., best=...)`**
-   - **Entra:** `result.lengths()`, `result.factors()` (o una traza `ffm-trace.json`), `best=(result.x, result.factor)` y `crack.odb`.
+   - **Entra:** `result.lengths()` (lista de longitudes/parámetros), `result.factors()` (lista de factores $t_{CC}$, o bien una traza `ffm-trace.json`), `best=(result.x, result.factor)` (par ganador devuelto por `minimize_cc`) y `crack.odb`.
    - **Se define / calcula:** coordina la generación de mapas de campo (`2E.5`) y las gráficas de búsqueda/crecimiento (`2E.6`) según la fase ejecutada.
    - **Sale:** la sesión de visualización lista y las imágenes exportadas en `compFiles/visualization/`.
    - **Qué ocurre en detalle:** mantiene compatibilidad con `results.show()` y `results.show(x_train, y_train)` actuales, añadiendo el parámetro opcional `best` para distinguir la candidata devuelta del menor valor observado cuando haya margen de ruido.
+   - **Paso a paso interno:**
+     1. Comprueba los argumentos recibidos: si hay longitudes/factores (o ruta de traza), llama al trazador de gráficas (`2E.6`) destacando `best` si se proporcionó.
+     2. Si `self.snapshot_ready` es `True`, llama al visualizador de ODB (`2E.5`) sobre `self.odb_path`.
 
 5. **`2E.5` Mapas de campo configurables**
-   - **Entra:** `crack.odb` (abierto con `readOnly=True`), la dirección normal al tramo y la escala de deformada configurada.
-   - **Se define / calcula:** selecciona la componente de tensión normal al tramo (generalizando `S22` fijo de grietas horizontales) y exporta el contorno sin deformar y deformado (con escala por defecto `150.0`, configurable).
-   - **Sale:** los PNG de tensiones y apertura de grieta.
+   - **Entra:** `crack.odb` (abierto con `readOnly=True`), la dirección normal al tramo y la escala de deformada configurada (`uniformScaleFactor`, `150.0` por defecto).
+   - **Se define / calcula:** selecciona la componente de tensión normal al tramo (generalizando `S22` fijo de grietas horizontales) y exporta el contorno sin deformar y deformado.
+   - **Sale:** los PNG de tensiones y apertura de grieta (`crack-s22.png` / componente normal y `crack-opening-s22.png`).
    - **Qué ocurre en detalle:** en la Fase 2, una grieta inclinada o curva necesita proyectar la tensión normal a cada tramo con la misma transformación que usa la extracción de tensiones.
+   - **Paso a paso interno:**
+     1. Abre `self.odb_path` en modo sólo lectura, configura el sistema local alineado con la grieta (o selecciona `S22` si es horizontal) y exporta el contorno sobre la malla sin deformar.
+     2. Aplica `deformationScaling=UNIFORM` con el `uniformScaleFactor` configurado, exporta el contorno deformado y cierra el ODB si `not session.attachedToGui`.
 
 6. **`2E.6` Gráficas de búsqueda, crecimiento y trayectoria**
-   - **Entra:** los puntos evaluados en 1D/2D, la historia de episodios de `modGrowth` o la polilínea $\Gamma(s)$ de `modPhaseField`.
+   - **Entra:** los puntos evaluados en 1D/2D (`lengths`, `factors`, `best`), la historia de episodios de `modGrowth` (`history`) o la polilínea $\Gamma(s)$ de `modPhaseField`.
    - **Se define / calcula:** genera la curva 1D (marcando `best`), mapas o cortes 2D en búsquedas multiparámetro (Fase 2), la curva carga–longitud (Fase 3) y la trayectoria superpuesta al modelo (Fase 4).
    - **Sale:** los gráficos PNG correspondientes en `compFiles/visualization/`.
    - **Qué ocurre en detalle:** extiende `modVisualization.py` de forma progresiva en cada fase para que las figuras de la memoria salgan directamente del mismo flujo reproducible.
+   - **Paso a paso interno:**
+     1. Descarta valores no finitos para construir la curva 1D/2D y coloca el marcador rojo sobre `best` (el ganador real devuelto por `minimize_cc`).
+     2. Si hay historia de `modGrowth` o polilínea $\Gamma(s)$, exporta adicionalmente la gráfica carga–longitud o la vista con la trayectoria superpuesta.
 
 7. **`2E.7` Repetición sin Abaqus (*replay*)**
    - **Entra:** un archivo `ffm-trace.json` grabado previamente.
    - **Se define / calcula:** lee los eventos grabados y regenera las gráficas de optimización o alimenta bancos de pruebas de estrategias sin lanzar Abaqus.
    - **Sale:** las figuras de la búsqueda (sin mapas ODB) o resultados comparativos offline.
    - **Qué ocurre en detalle:** permite seguir validando y comparando optimizadores o dibujando figuras incluso cuando no hay licencia de Abaqus disponible.
+   - **Paso a paso interno:**
+     1. Carga `ffm-trace.json` con `json.load(...)`, reconstruye las listas de `x` y `factors` y llama a los métodos de graficado 1D/2D (o reproduce evaluaciones sobre caché en pruebas de estrategias sin abrir Abaqus).
 
 #### Diagrama (Subesquema 2E)
 
