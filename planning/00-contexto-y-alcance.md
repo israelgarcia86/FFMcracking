@@ -25,7 +25,7 @@ A esto se añaden las instrucciones de Manuel para este plan:
 | 1 | Estudiar el cambio de la optimización bayesiana por una basada en gradientes o similar | [03 Fase 1](03-fase1-optimizacion.md) |
 | 2 | Generalizar la librería para usarla con otras geometrías | [04 Fase 2](04-fase2-generalizacion.md) |
 | 3 | Estudiar el avance de la grieta una vez generada, usando los recursos de Abaqus | [05 Fase 3](05-fase3-crecimiento-de-grieta.md) |
-| 4 | Combinar las teorías vistas en tutoría (*phase field*) para predecir la forma de la grieta | [06 Fase 4](06-fase4-phase-field.md) |
+| 4 | Combinar las teorías vistas en tutoría (*phase field*) para predecir la forma de la grieta *(complemento opcional de forma diferido al final · Subesquema 2I de [02](02-arquitectura-y-configuracion.md))* | [06 Fase 4](06-fase4-phase-field.md) |
 
 ## 2. Qué hace hoy el código
 

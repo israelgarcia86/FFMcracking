@@ -74,12 +74,12 @@ Los hallazgos 1 a 10 salen de un modelo semianalítico, de la lectura del códig
 |---|---|---|
 | 00 | [Contexto y alcance](00-contexto-y-alcance.md) | Origen del plan, estado del repositorio, restricciones, supuestos, decisiones abiertas y planteamiento académico del TFM |
 | 01 | [Fundamentos comunes](01-fundamentos-comunes.md) | Notación, criterio acoplado, energía liberada, dónde cae el mínimo, qué pasa tras el salto |
-| 02 | [Arquitectura y configuración](02-arquitectura-y-configuracion.md) | Módulos, `modConfig.py`, bandera y respaldo, contratos de datos, compatibilidad, mapa de impacto |
+| 02 | [Arquitectura y configuración](02-arquitectura-y-configuracion.md) | Arquitectura actual y objetivo (subesquemas `1A`–`1D` y `2A`–`2I`), módulos, `modConfig.py`, contratos de datos, compatibilidad, mapa de impacto |
 | 02b | [Fase 0 — Correcciones y puesta a punto](02b-fase0-correcciones.md) | Qué pasó el 4 de diciembre, arreglos que hay que recuperar, nodos por instancia, documentación, campaña de cálculo antes de que caduque la licencia, tareas F0 |
 | 03 | [Fase 1 — Optimización](03-fase1-optimizacion.md) | Por qué fallan los gradientes, estructura del problema, métodos, estrategia `'crossing'`, tareas F1 |
 | 04 | [Fase 2 — Generalización](04-fase2-generalizacion.md) | Conceptos por tipo de concentrador y de grieta, variantes de los criterios, diseño, tareas F2, catálogo de validación |
 | 05 | [Fase 3 — Crecimiento de la grieta](05-fase3-crecimiento-de-grieta.md) | Teoría, qué se programa y qué se reutiliza, algoritmo, comparación con Abaqus, tareas F3 |
-| 06 | [Fase 4 — *Phase field*](06-fase4-phase-field.md) | Teoría de *phase field*, relación con el criterio acoplado, estrategias de acoplamiento, implementación, tareas F4 |
+| 06 | [Fase 4 — *Phase field*](06-fase4-phase-field.md) | Teoría de *phase field*, relación con el criterio acoplado, estrategias de acoplamiento, implementación, tareas F4 *(complemento opcional de forma de grietas, diferido al final del proyecto)* |
 | 07 | [Validación y pruebas](07-validacion-y-pruebas.md) | Niveles de comprobación, valores de referencia, invariantes, convergencia de malla |
 | 08 | [Cronograma, hitos y riesgos](08-cronograma-hitos-y-riesgos.md) | Resumen de la Fase 0, dependencias, hitos, calendario orientativo, puntos de decisión, riesgos |
 | 09 | [Issues propuestos](09-issues-propuestos.md) | Borradores en inglés para discutir cada fase con Israel |

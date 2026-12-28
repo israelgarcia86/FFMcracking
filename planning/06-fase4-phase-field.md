@@ -4,6 +4,9 @@
 
 Punto 4 de la hoja de ruta: *combinar las teorías para poder predecir la forma de la grieta en lugar de tener que definirla previamente*. La teoría que se combina con la Mecánica de la Fractura Finita es *phase field*.
 
+> [!NOTE]
+> **Alcance y prioridad (`AGENTS.md`, sección 13):** el desarrollo principal se centra primero en modelos con geometrías/familias de grietas definidas explícitamente (`Subesquemas 2A`–`2H` de [02](02-arquitectura-y-configuracion.md)). Esta Fase 4 (`modPhaseField.py`, `Subesquema 2I`) se deja **diferida al final del proyecto** como complemento opcional que únicamente genera la forma de la grieta ($\Gamma(s)$) para alimentar al mismo núcleo FFMcracking.
+
 ## 1. La idea
 
 FFMcracking necesita que alguien le diga por dónde va la grieta. *Phase field* no lo necesita: la trayectoria sale del cálculo. A cambio, es caro y su predicción de la carga de inicio está en discusión. La propuesta reparte el trabajo:
