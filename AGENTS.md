@@ -242,3 +242,10 @@ Commit `c99f650` on `visualizacion` adds the shared Abaqus post-processor `src/m
 On 2026-11-21, both examples completed in Abaqus 2024 from a separate working copy of revision `65479d3`. Example 1 returned `3.9020145683789984`. Example 2 returned `3.74112289746173` at `L = 2.0303030303030307` after 15 evaluations of 11 distinct lengths. The final evaluation in that run matched the best observed one. These are reference values for that setup. The optimization starts from random points, so later runs may differ.
 
 The images from those runs were exported in Abaqus with a separate local helper, `vistas.py`. That helper is outside the repository. The runs verified the shared `src` imports and the numerical outputs before the integrated post-processor was added. As of this documentation update, running the integrated visualization at `c99f650` end to end in Abaqus remains pending.
+
+================================================================================
+13. CURRENT DEVELOPMENT FOCUS (PHASE FIELD DEFERRED)
+================================================================================
+
+- Current development and architectural planning focus on models with explicitly defined crack geometries/families (`FFM_Crack` / `CrackFamily`: improved optimization, generalized geometries, multiple cracks, interchangeable criteria, and incremental growth).
+- Phase-field integration (`modPhaseField.py`, Phase 4) is intentionally deferred to the end of the project. Its role is strictly limited to acting as an optional crack-shape generator (providing polyline paths from an external damage field or principal stresses) feeding the exact same FFMcracking core.
