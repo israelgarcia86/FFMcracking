@@ -11,7 +11,7 @@ Esta sección separa en dos grandes bloques independientes **el código que exis
 | Bloque | Estado | Qué cubre | Estructura |
 |---|---|---|---|
 | **1.1 `[ACTUAL]`** | Implementado hoy en `main` | `example1.py`, `example2.py`, `modOptimization.py`, `FFMcracking.py`, `modVisualization.py` | Esquema general (5 bloques) + Subesquemas **1A–1D** |
-| **1.2 `[OBJETIVO]`** | Propuesta del TFM (Fases 1 a 4) | `modConfig.py`, `minimize_cc` + `'crossing'`, `modCrackGeometry.py`, `modCriteria.py`, `modGrowth.py`, `modPhaseField.py`, `ffm-trace.json` | Esquema general (10 bloques) + Subesquemas **2A–2E** |
+| **1.2 `[OBJETIVO]`** | Propuesta del TFM (Fases 1 a 4) | `modConfig.py`, `minimize_cc` + `'crossing'`/`'bayesian'`, `modCrackGeometry.py`, `modCriteria.py`, `modGrowth.py`, `modPhaseField.py`, `ffm-trace.json` | Esquema general (10 bloques) + Subesquemas **2A–2I** |
 | **1.3 Resumen** | Comparativa de módulos | Tabla de qué módulo existe hoy y cuál se añade en cada fase | Tabla resumen |
 
 Cada esquema general y cada subesquema va precedido de su explicación **paso a paso bloque a bloque** (un punto numerado por cada bloque del diagrama, incluidos los bloques de decisión), y los subesquemas aparecen en el mismo orden en que se recorren en su esquema principal. Para mantener los diagramas limpios y legibles, las cajas muestran únicamente el identificador y el nombre del módulo o paso; todo el detalle vive en el texto previo, indicando en cada bloque **qué entra**, **qué se define o calcula**, **qué sale** y **qué ocurre en detalle**.
@@ -606,7 +606,7 @@ El flujo general es único (**optimización mejorada + múltiples grietas + geom
 
 4. **`4. src/modOptimization.py` · 🟠 `[AMPLIADO]` (detalle en Subesquema 2C)**
    - **Entra:** el objetivo, los límites, `FFMConfig`, el `stress_profile` (si aplica) y las rutas `trace_path` / `on_best`.
-   - **Se define / calcula:** `minimize_cc` envuelve el objetivo en `CachedObjective` (caché, presupuesto `MAX_EVALUATIONS`, traza atómica) y despacha a la estrategia (`'crossing'`, `'golden'`, `'bayesian'` intacta o `'nested'`), ejecutando `OPTIMIZER_FALLBACK` solo si se solicita.
+   - **Se define / calcula:** `minimize_cc` envuelve el objetivo en `CachedObjective` (caché, presupuesto `MAX_EVALUATIONS`, traza atómica) y despacha a la estrategia (`'crossing'` determinista principal, `'bayesian'` intacta como respaldo, o `'nested'` en 2D en Fase 2), ejecutando `OPTIMIZER_FALLBACK` solo si se solicita.
    - **Sale:** vectores candidatos `x` hacia el bloque de evaluación y, al concluir, `OptimizationResult` y `ffm-trace.json` hacia `modGrowth.py` (si está activo) y las salidas.
    - **Qué ocurre en detalle:** desacopla la estrategia de búsqueda de los detalles de Abaqus. Si en el Caso A la estrategia `'crossing'` encuentra un cruce limpio en ~8 análisis, ahorra casi la mitad de simulaciones respecto a las 15 actuales, siendo además determinista y con cota de error.
 
@@ -916,7 +916,7 @@ except NameError:
     _TEXT = (str,)
 
 # ---------------------------------------------------------------- Optimization
-OPTIMIZER = 'bayesian'            # 'bayesian' | 'crossing' | 'golden'
+OPTIMIZER = 'bayesian'            # 'bayesian' | 'crossing'
 OPTIMIZER_FALLBACK = 'bayesian'   # strategy used when OPTIMIZER asks for it; None disables it
 MAX_EVALUATIONS = 15              # cracked-model analyses allowed to the new strategies
 BAYESIAN_INITIAL_POINTS = 5       # random starting points of the 'bayesian' strategy
@@ -936,8 +936,8 @@ PATH_POINTS = 100                 # sampling points of the stress path
 # (sections added by later phases: energy, growth, path generator)
 
 _CHOICES = {
-    'OPTIMIZER': ('bayesian', 'crossing', 'golden'),
-    'OPTIMIZER_FALLBACK': ('bayesian', 'crossing', 'golden', None),
+    'OPTIMIZER': ('bayesian', 'crossing'),
+    'OPTIMIZER_FALLBACK': ('bayesian', 'crossing', None),
 }
 # name: (kind, lower bound, lower bound included, upper bound or None, None allowed)
 _NUMBERS = {
@@ -1030,7 +1030,7 @@ Sólo las de la Fase 1 y `PATH_POINTS` se implementan al principio. Las demás s
 
 | Bandera | Valores | Valor inicial | Fase | Efecto |
 |---|---|---|---|---|
-| `OPTIMIZER` | `'bayesian'`, `'crossing'`, `'golden'`; más adelante `'nested'` y `'bayesian_composite'`, y `'newton'` sólo si F1-T8 resulta favorable | `'bayesian'` hasta validar (D1) | 1 | Estrategia de optimización |
+| `OPTIMIZER` | `'bayesian'`, `'crossing'`; en Fase 2 se añade `'nested'` para 2 parámetros (`'bayesian_composite'` queda como ampliación futura para $\ge 3$ parámetros) | `'bayesian'` hasta validar (D1) | 1 | Estrategia de optimización (en Fase 1: sólo 2 estrategias, `'crossing'` determinista principal y `'bayesian'` como respaldo) |
 | `OPTIMIZER_FALLBACK` | una estrategia o `None` | `'bayesian'` | 1 | Estrategia de respaldo. Se ejecuta sólo si el resultado de la primera lo pide |
 | `MAX_EVALUATIONS` | entero | 15 | 1 | Presupuesto total de análisis con grieta de las estrategias nuevas, incluidas las búsquedas interiores de `'nested'`, el refinamiento de celdas y un respaldo que no sea `'bayesian'`. Cuenta lanzamientos, también los que fallan. En 1D de primer nivel no limita a `'bayesian'`, que gasta siempre `BAYESIAN_INITIAL_POINTS + BAYESIAN_ITERATIONS` peticiones; dentro de `'nested'` actúa como tope global y sólo se lanza un respaldo `'bayesian'` interior si su cuota fija cabe en el presupuesto restante |
 | `BAYESIAN_INITIAL_POINTS`, `BAYESIAN_ITERATIONS` | enteros | 5 y 10 | 1 | Los dos números que hoy fija el ejemplo 2 para el optimizador actual |
@@ -1084,41 +1084,41 @@ Sólo las de la Fase 1 y `PATH_POINTS` se implementan al principio. Las demás s
 
 3. **`2C.3` Recorte y barrido inicial de `'crossing'` · 🟢 `[NUEVO]`**
    - **Entra:** `problem`, `stress_profile` y `CROSSING_SWEEP_POINTS` (número de puntos del barrido inicial, `4` por defecto).
-   - **Se define / calcula:** comprueba que $t_{SC}(L)$ no decrece, recorta al tramo finito $[l_{\min}, l_{\text{fin}}]$ y evalúa puntos en escala logarítmica clasificándolos en `'energía'`, `'tensión'` o `'incierto'` según `CROSSING_NOISE_MARGIN` ($\eta$, margen de ruido en $\ln t_{EC}$), parando en el primer `'tensión'`.
-   - **Sale:** el primer intervalo `[a, b]` que encierra el cruce o un motivo de parada temprana (`stop_reason` / `fallback_recommended`).
-   - **Qué ocurre en detalle:** como $t_{SC}(L)$ no decrece con la longitud, a la derecha de cualquier punto donde ya manda la tensión ($t_{SC} \ge t_{EC}$), el criterio acoplado $t_{CC} = \max(t_{SC}, t_{EC})$ nunca puede mejorar: esa poda exacta ahorra evaluar toda la parte derecha del intervalo.
+   - **Se define / calcula:** recorta el dominio al tramo finito $[l_{\min}, l_{\text{fin}}]$, comprueba si $t_{SC}(L)$ es no decreciente (`modo monótono`, garantizado con criterio puntual y cuadrático en cualquier geometría) o si decrece en algún tramo (`modo no monótono`, p. ej. con `'average'` en Fase 2), y evalúa puntos en escala logarítmica clasificándolos en `'energía'`, `'tensión'` o `'incierto'` según `CROSSING_NOISE_MARGIN` ($\eta$, margen de ruido en $\ln t_{EC}$). En modo monótono para en el primer `'tensión'` (poda exacta); en modo no monótono completa el barrido aplicando el filtro barato $\min_{l'\ge l_0} t_{SC}(l') \ge b$.
+   - **Sale:** el primer intervalo `[a, b]` que encierra el cruce (modo monótono) o las evaluaciones del barrido completo (modo no monótono) hacia `2C.4`, o un motivo de parada temprana (`stop_reason` / `fallback_recommended`).
+   - **Qué ocurre en detalle:** así una **única estrategia determinista** cubre cualquier geometría y cualquier criterio tensional sin necesidad de exponer estrategias adicionales como `'golden'`.
    - **Paso a paso interno:**
-     1. Verifica `stress_profile.is_nondecreasing`; si decrece (caso incompatible con la poda exacta), marca `fallback_recommended = True` y sale.
+     1. Comprueba `stress_profile.is_nondecreasing` para elegir automáticamente entre `modo monótono` (poda exacta + Brent sobre el cruce) y `modo no monótono` (barrido completo + filtro barato + refinamiento de valles).
      2. Recorta el dominio al rango finito $[l_{\min}, l_{\text{fin}}]$ donde $t_{SC} < \infty$ y genera `CROSSING_SWEEP_POINTS` puntos espaciados logarítmicamente.
-     3. Evalúa de izquierda a derecha comparando $\ln t_{SC} - \ln t_{EC}$ frente a $\pm\eta$ (`CROSSING_NOISE_MARGIN`), deteniéndose en cuanto encuentra un punto clasificado como `'tensión'` para formar el intervalo `[a, b]`.
+     3. Evalúa de izquierda a derecha comparando $\ln t_{SC} - \ln t_{EC}$ frente a $\pm\eta$ (`CROSSING_NOISE_MARGIN`); en modo monótono se detiene en cuanto encuentra un punto clasificado como `'tensión'` para formar `[a, b]`.
 
 4. **`2C.4` Refinamiento, sonda, valles y certificación · 🟢 `[NUEVO]`**
-   - **Entra:** los puntos del barrido y el intervalo `[a, b]`.
-   - **Se define / calcula:** refina la raíz de $h(l) = \ln t_{SC}(l) - \ln t_{EC}(l)$ con el método de **Brent** (o bisección sobre los bordes de ruido si hay puntos inciertos por $\eta$), lanza una sonda a la izquierda de `a`, refina posibles valles por **sección áurea** y, si `CROSSING_CERTIFY=True`, cierra la cota global por celdas.
-   - **Sale:** el resultado parcial de `'crossing'` hacia la comprobación de respaldo (`2C.6`).
+   - **Entra:** los puntos del barrido y, en modo monótono, el intervalo `[a, b]`.
+   - **Se define / calcula:** en modo monótono refina la raíz de $h(l) = \ln t_{SC}(l) - \ln t_{EC}(l)$ con el método de **Brent** (o bisección sobre los bordes de ruido si hay puntos inciertos por $\eta$) y lanza una sonda a la izquierda de `a`; en ambos modos refina posibles mínimos locales (valles) mediante **sección áurea** (con margen $\eta$ o modo no monótono) / Brent para mínimos (sin margen) y, si `CROSSING_CERTIFY=True`, cierra la cota global por celdas.
+   - **Sale:** el resultado de `'crossing'` hacia la comprobación de respaldo (`2C.6`).
    - **Qué ocurre en detalle:** usar $\eta > 0$ evita que el algoritmo persiga falsos mínimos provocados por el escalonado discreto de la malla XFEM (diente de sierra). Si se deja `CROSSING_CERTIFY=False`, se queda en ~8 análisis en el ejemplo; si se activa, refina las celdas abiertas hasta certificar la brecha global en todo $[l_{\min}, l_{\text{fin}}]$.
    - **Paso a paso interno:**
-     1. Resuelve $h(l) = 0$ dentro de `[a, b]` mediante Brent (o bisección si interviene la banda $\pm\eta$) hasta cumplir `LENGTH_TOLERANCE` o `FACTOR_TOLERANCE`.
-     2. Lanza una sonda a la izquierda de `a` para comprobar que no exista un valle energético por debajo del cruce; si lo hay, lo refina por sección áurea.
-     3. Si `CROSSING_CERTIFY=True`, subdivide las celdas restantes del intervalo hasta cerrar la cota superior/inferior global o agotar `MAX_EVALUATIONS`.
+     1. En modo monótono resuelve $h(l) = 0$ dentro de `[a, b]` mediante Brent (o bisección si interviene la banda $\pm\eta$) hasta cumplir `LENGTH_TOLERANCE` o `FACTOR_TOLERANCE`, y lanza la sonda a la izquierda de `a`.
+     2. Refina los mínimos locales prometedores mediante sección áurea / Brent sobre su terna (en modo no monótono esto resuelve directamente la búsqueda determinista completa).
+     3. Si `CROSSING_CERTIFY=True` (y $RE$/$DE$ no decrecen), subdivide las celdas restantes del intervalo hasta cerrar la cota global o agotar `MAX_EVALUATIONS`.
 
-5. **`2C.5` Estrategias alternativas · 🟠 `[AMPLIADO]`**
-   - **Entra:** `problem` cuando `OPTIMIZER` es **🟢 *(nuevo)*** `'golden'` (sección áurea), `'bayesian'` (optimizador actual intacto) o **🟢 *(nuevo)*** `'nested'` (anidada multiparámetro para Fase 2).
-   - **Se define / calcula:** ejecuta la estrategia elegida (`'bayesian'` llama intacta a `bayesian_optimization` **🟢 *(nuevo)*** guardando y restaurando el estado global de `random`).
+5. **`2C.5` Estrategia de respaldo / legado (`'bayesian'`) y extensión 2D (`'nested'`) · 🟠 `[AMPLIADO]`**
+   - **Entra:** `problem` cuando `OPTIMIZER` es `'bayesian'` (optimizador actual intacto) o **🟢 *(nuevo)*** `'nested'` (anidada para 2 parámetros en Fase 2, que usa `'crossing'` en su bucle interior).
+   - **Se define / calcula:** ejecuta `'bayesian'` llamando intacta a `bayesian_optimization` (**🟢 *(nuevo)*** guardando y restaurando el estado global de `random`), o bien ejecuta `'nested'` en Fase 2.
    - **Sale:** el resultado de la estrategia hacia `2C.6`.
    - **Qué ocurre en detalle:** **🟢 *(nuevo)*** antes de llamar a `'bayesian'` se recorta el intervalo a la zona donde $t_{SC}$ es finito (conocida sin lanzar Abaqus) para proteger sus Procesos Gaussianos frente a valores `inf` en zonas comprimidas.
    - **Paso a paso interno:**
      1. Si es `'bayesian'`, **🟢 *(nuevo)*** recorta `bounds` al rango finito, guarda el estado de `random` (aplicando `RANDOM_SEED` si no es `None`), ejecuta `bayesian_optimization` sobre `problem` y restaura el estado previo de `random`.
-     2. **🟢 *(nuevo)*** Si es `'golden'` o `'nested'`, ejecuta la búsqueda de sección áurea 1D o el bucle exterior/interior multiparámetro consumiendo presupuesto de `problem`.
+     2. **🟢 *(nuevo)*** Si es `'nested'` (Fase 2), ejecuta el bucle exterior sobre ángulo/posición y llama a `'crossing'` en el bucle interior de longitud consumiendo del presupuesto único `MAX_EVALUATIONS`.
 
 6. **`2C.6` Decisión de respaldo · 🟢 `[NUEVO]`**
-   - **Entra:** el resultado de la estrategia primaria (`result`) y `config.OPTIMIZER_FALLBACK` (estrategia de respaldo o `None`).
-   - **Se define / calcula:** comprueba únicamente `result.fallback_recommended` (bandera explícita devuelta por la estrategia primaria) y que exista un respaldo distinto con presupuesto disponible (`launches < MAX_EVALUATIONS`).
+   - **Entra:** el resultado de la estrategia primaria (`result`) y `config.OPTIMIZER_FALLBACK` (estrategia de respaldo, habitualmente `'bayesian'`, o `None`).
+   - **Se define / calcula:** comprueba únicamente `result.fallback_recommended` (bandera explícita devuelta por la estrategia primaria), que exista un respaldo distinto de `OPTIMIZER` y que disponga de presupuesto (cuota fija `5 + 10` para `'bayesian'` en 1D de primer nivel; presupuesto restante de `MAX_EVALUATIONS` dentro de `'nested'` en Fase 2 o si el respaldo fuera `'crossing'`).
    - **Sale:** pasa a `2C.7` («sí») o directamente a `2C.8` («no»).
-   - **Qué ocurre en detalle:** no basta que la búsqueda no haya convergido para activar el respaldo (por ejemplo, quedar limitado por ruido o sin presupuesto al certificar no lo pide); sólo se activa ante casos previstos como un perfil de tensión decreciente o agotar el presupuesto antes de resolver el cruce.
+   - **Qué ocurre en detalle:** no basta que la búsqueda no haya convergido para activar el respaldo (por ejemplo, quedar limitado por ruido o sin presupuesto al certificar no lo pide, y un perfil $t_{SC}$ decreciente lo resuelve el propio `'crossing'` en modo no monótono determinista); sólo se activa si `'crossing'` agota el presupuesto antes de cerrar la búsqueda (barrido, cruce o valle) o ante una incompatibilidad excepcional de configuración.
    - **Paso a paso interno:**
-     1. Evalúa `if result.fallback_recommended and config.OPTIMIZER_FALLBACK not in (None, config.OPTIMIZER) and problem.remaining > 0:`.
-     2. Si se cumple, entra en `2C.7`; en caso contrario salta directo a `2C.8`.
+     1. Comprueba `result.fallback_recommended`, `config.OPTIMIZER_FALLBACK not in (None, config.OPTIMIZER)` y la disponibilidad de presupuesto según las reglas de respaldo.
+     2. Si se cumplen, entra en `2C.7`; en caso contrario salta directo a `2C.8`.
 
 7. **`2C.7` Ejecución del respaldo (`OPTIMIZER_FALLBACK`) · 🟢 `[NUEVO]`**
    - **Entra:** el mismo `problem` con la caché ya poblada por la primera estrategia.
@@ -1145,7 +1145,7 @@ flowchart TD
     C1["2C.1 CachedObjective"] --> C2{"2C.2 STRATEGIES"}
     C2 -->|"'crossing'"| C3["2C.3 Recorte y barrido"]
     C3 --> C4["2C.4 Refinamiento y valles"]
-    C2 -->|"otras"| C5["2C.5 Estrategia alternativa"]
+    C2 -->|"'bayesian' / 'nested'"| C5["2C.5 'bayesian' / 'nested'"]
     C4 --> C6{"2C.6 ¿Pide respaldo?"}
     C5 --> C6
     C6 -->|"no"| C8["2C.8 OptimizationResult"]
@@ -1186,11 +1186,11 @@ El objeto `problem` que recibe cada estrategia es el objetivo ya envuelto. Eval�
 
 #### Reglas de respaldo y presupuesto
 
-Cada estrategia dice en su resultado si otra debe continuar, con un campo propio. Que la búsqueda no haya convergido no basta para lanzar el respaldo. Para `'crossing'` se detalla en la [Fase 1](03-fase1-optimizacion.md), apartado 7.4: lo pide si agota el presupuesto antes de terminar la búsqueda, es decir, en el barrido, al refinar el cruce o al refinar un valle, y si no es aplicable al criterio tensional elegido. Un resultado limitado por el ruido no lo pide. Tampoco quedarse sin presupuesto con el cruce ya refinado, en la sonda de pendiente o al certificar. La estrategia no detecta por sí sola que haya varios cruces: informa de una brecha que acota su efecto. Un job de Abaqus que no termina tampoco activa el respaldo: es un error del análisis y se propaga.
+Cada estrategia dice en su resultado si otra debe continuar, con un campo propio. Que la búsqueda no haya convergido no basta para lanzar el respaldo. Para `'crossing'` se detalla en la [Fase 1](03-fase1-optimizacion.md), apartado 7.4: lo pide si agota el presupuesto antes de terminar la búsqueda —es decir, en el barrido, al refinar el cruce o al refinar un valle— o si no es aplicable por falta de configuración/perfil necesario (cuando $t_{SC}$ decrece, como en el criterio promediado `'average'`, `'crossing'` cambia automáticamente a su modo no monótono determinista sin necesidad de salir). Un resultado limitado por el ruido no pide respaldo. Tampoco quedarse sin presupuesto con el cruce ya refinado, en la sonda de pendiente o al certificar. La estrategia no detecta por sí sola que haya varios cruces: informa de una brecha que acota su efecto. Un job de Abaqus que no termina tampoco activa el respaldo: es un error del análisis y se propaga.
 
 El resultado siempre dice **qué estrategia produjo el valor y por qué**. Un respaldo silencioso ocultaría problemas.
 
-**Coste del respaldo.** Se ejecuta un solo respaldo. `bayesian_optimization` no se puede arrancar con puntos ya evaluados sin modificarla: sortea sus puntos iniciales y elige los siguientes en su propia rejilla. Por eso, cuando el respaldo es `'bayesian'` en una búsqueda 1D de primer nivel, tiene presupuesto propio, el de `BAYESIAN_INITIAL_POINTS` y `BAYESIAN_ITERATIONS`: en el peor caso esa optimización cuesta `MAX_EVALUATIONS` más esos 15 análisis. En cambio, dentro de `'nested'` (Fase 2), `MAX_EVALUATIONS` es el tope global y el respaldo `'bayesian'` interior sólo se lanza si su cuota fija cabe en el presupuesto restante. Cuando el respaldo es una estrategia nueva, como `'golden'`, el presupuesto es siempre común: `MAX_EVALUATIONS` sigue siendo el tope de las estrategias nuevas. Si la primera no era aplicable, no gastó nada y el respaldo dispone de todo. Si agotó el presupuesto, al respaldo no le queda nada: no se ejecuta, y el resultado parcial lo dice. Para seguir basta repetir con un presupuesto mayor: la caché devuelve sin coste lo ya evaluado. El resultado final es la mejor evaluación de las dos estrategias, y el número total de análisis queda registrado. El intervalo y las brechas son los de la estrategia que los calculó: no pasan a certificar un punto que encontró la otra.
+**Coste del respaldo.** Se ejecuta un solo respaldo. `bayesian_optimization` no se puede arrancar con puntos ya evaluados sin modificarla: sortea sus puntos iniciales y elige los siguientes en su propia rejilla. Por eso, cuando el respaldo es `'bayesian'` en una búsqueda 1D de primer nivel, tiene presupuesto propio, el de `BAYESIAN_INITIAL_POINTS` y `BAYESIAN_ITERATIONS`: en el peor caso esa optimización cuesta `MAX_EVALUATIONS` más esos 15 análisis (la caché evita repetir longitudes ya calculadas). En cambio, dentro de `'nested'` (Fase 2), `MAX_EVALUATIONS` es el tope global y el respaldo `'bayesian'` interior sólo se lanza si su cuota fija cabe en el presupuesto restante. Si el respaldo fuera `'crossing'`, comparte siempre el presupuesto `MAX_EVALUATIONS` (si no queda presupuesto, no se ejecuta y el resultado parcial lo dice). Para seguir basta repetir con un presupuesto mayor: la caché devuelve sin coste lo ya evaluado. El resultado final es la mejor evaluación de las dos estrategias, y el número total de análisis queda registrado. El intervalo y las brechas son los de la estrategia que los calculó: no pasan a certificar un punto que encontró la otra.
 
 #### Contratos de datos de optimización
 
@@ -1296,7 +1296,7 @@ Los motivos de parada, las fases y los escenarios de `'crossing'` son los de la 
 - Si el objetivo devuelve un valor no finito, el envoltorio lo registra y conserva el comportamiento del optimizador actual. Si la llamada acaba o falla por ese valor, el resultado queda como parcial y conserva la mejor candidata finita disponible. Los demás errores de evaluación siguen el tratamiento de la tabla de parada de la Fase 1.
 - Una estrategia nueva que falle por valores no finitos no activa el respaldo.
 
-Si se quiere un respaldo bayesiano robusto frente a estos casos, es `'bayesian_composite'`, que es una estrategia aparte.
+Si en el futuro se quisiera un respaldo bayesiano robusto frente a estos casos, corresponde a la ampliación futura `'bayesian_composite'` (fuera del núcleo de 2 estrategias de la Fase 1).
 ---
 
 ### Subesquema 2D [OBJETIVO] — Geometría de grieta: `src/modCrackGeometry.py`

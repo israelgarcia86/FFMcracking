@@ -43,7 +43,7 @@ Alternativa: un capítulo por fase en lugar de un capítulo 5 con cuatro seccion
 | Estado de referencia con grieta | F3-T1 | 4 y 5.3 | Tabla de la prueba de aditividad. Figura del campo de tensiones junto a la punta |
 | Entorno y vía de *phase field* | F4-T1 | 4 | Tabla de la vía elegida y de sus comprobaciones previas |
 | Curvas $t_{SC}$ y $t_{EC}$ medidas en Abaqus, con el modelo semianalítico | F1-T1 | 5.1 | Figura de las curvas. Tabla de ruido, escalonado y resolución |
-| Comparación de estrategias: análisis, error y repetibilidad | F1-T7, F1-T9, F1-T10 | 5.1 | Tabla comparativa. Figura de convergencia |
+| Comparación de estrategias (`'crossing'` frente a `'bayesian'`): análisis, error y repetibilidad | F1-T7, F1-T10 | 5.1 | Tabla comparativa. Figura de convergencia |
 | Estudio del gradiente | F1-T8 | 5.1 | Figura: $G$ estimada frente a la pendiente medida |
 | Entalla en V e inicio con ángulo libre | F2-T4, F2-T7 | 5.2 | Tabla: predicción frente a lo publicado. Figura: carga frente al ángulo |
 | Variantes del criterio tensional | F2-T5 | 5.2 | Tabla comparativa |

@@ -309,11 +309,11 @@ Los valores numéricos de los catálogos proceden de los dosieres de investigaci
 | F1-T2 Configuración y despachador | ● | | | | |
 | F1-T3 Caché, traza y energía con signo | ● | ● | ● | | |
 | F1-T4 Perfil de tensiones | ● | | ● | ● | |
-| F1-T5 `'crossing'` y `'golden'` | ● | ● | | | |
+| F1-T5 `'crossing'` (modos monótono y no monótono) | ● | ● | | | |
 | F1-T6 Respaldo | ● | ● | | | |
 | F1-T7 Banco sin Abaqus | | ● | | | |
 | F1-T8 Estudio del gradiente | | ● | | ● | |
-| F1-T9 `'bayesian_composite'` | ● | ● | | | |
+| F1-T9 `'bayesian_composite'` *(ampliación futura)* | ● | ● | | | |
 | F1-T10 Comparación con el barrido y decisión D1 | | | ● | ● | |
 | F2-T1 Núcleo robusto | ● | | ● | ● | |
 | F2-T2 Grieta de varios tramos | ● | | ● | ● | |
