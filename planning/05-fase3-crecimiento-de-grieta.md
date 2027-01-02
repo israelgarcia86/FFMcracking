@@ -39,6 +39,31 @@ Punto 3 de la hoja de ruta: *estudiar el avance de la grieta una vez generada us
 
 ## 4. Teoría
 
+### Qué ocurre una vez aparece la grieta y qué calcula el programa
+
+Cuando las Fases 1 y 2 terminan, el programa ha predicho el **salto inicial**: aparece una grieta finita $\Gamma$ de longitud $l_c$ a un factor de carga $t_c$. A partir de ese instante, la placa ya no está intacta y `modGrowth.py` entra en escena para responder a una pregunta muy concreta: **¿la grieta recién nacida se queda quieta o sigue avanzando, y cómo evoluciona la carga necesaria hasta la rotura o parada?**
+
+En cada paso, el programa hace cuatro operaciones bien separadas:
+
+1. **Diagnóstico de estabilidad inmediata tras el salto.** A la carga $t_c$, el programa estima la tasa diferencial de liberación de energía en la nueva punta, $G(l_c)$, y comprueba si $t_c^2 G(l_c)$ supera, iguala o queda por debajo de la tenacidad $G_c$. Si la supera (caso habitual en la placa con taladro), la punta nace **sobrecrítica**: a esa misma carga sobra energía para seguir rompiendo.
+2. **Cambio de estado de referencia en Abaqus.** La grieta recién iniciada $\Gamma$ deja de ser una candidata y pasa a ser la **nueva referencia consolidada** (Estado 1), sustituyendo al modelo «sin grieta». Para estudiar si puede avanzar un tramo nuevo $\delta\Gamma$ de longitud $\Delta a$ y dirección $\theta$, Abaqus resuelve estados candidatos (Estado 2) con la grieta acumulada $\Gamma \cup \delta\Gamma$ sobre la **misma malla XFEM** y sin remallar.
+3. **Evaluación incremental de tensión y energía en Python.**
+   - *Criterio tensional*: el programa lee una sola vez las tensiones $\sigma_{nn}^{\Gamma}(x)$ por delante de la punta en el Estado 1 (excluyendo $d_{\mathrm{ex}} \approx 2h$ donde la punta XFEM no reproduce la singularidad) y obtiene $t_{SC}(\Delta a)$ para cualquier avance sin lanzar simulaciones extra.
+   - *Criterio energético*: calcula la energía liberada $R_1(\Delta a)$ aplicando el teorema de Betti **entre los dos estados con grieta** (Estado 1 vs. Estado 2), cobra la energía disipada $\Delta R = G_c \Delta S$ únicamente sobre la superficie **nueva** $\delta\Gamma$ (para $\Delta a \ge \Delta a_{\min} \approx 3h$) y obtiene $t_{EC}(\Delta a) = \sqrt{G_c \Delta S / R_1}$.
+   - *Dos umbrales*: compara el menor factor entre incrementos finitos ensayados ($t^\star$, hallado con `minimize_cc`) y el umbral diferencial de Griffith en la punta ($t_G = \sqrt{G_c/G}$).
+4. **Avance, consolidación e historia completa $t(a)$.** Si a control fijo $t$ existe un avance admisible, la grieta crece sin subir la carga según la regla elegida (`'local'` paso a paso o `'min_energy'` / PMTE-SC en un solo salto) hasta encontrar parada; si no, el control $t$ sube hasta el primero de los dos umbrales ($\min(t^\star, t_G)$) para describir la rama estable de Griffith o un nuevo salto finito. El programa consolida el avance en $\Gamma$, registra control, reacción, energías y tipo de episodio, y repite hasta alcanzar un borde, agotar el ligamento o llegar al límite de carga/pasos.
+
+#### ¿Por qué usar FFM incremental y no aplicar sólo Mecánica de la Fractura Clásica (LEFM)?
+
+Una vez existe una grieta abierta $\Gamma$, la pregunta natural es por qué no abandonar FFM y pasar directamente a Griffith/LEFM clásica ($t^2 G = G_c$). La razón es que **FFM incremental no sustituye a Griffith: lo generaliza y resuelve cuatro limitaciones prácticas y físicas de LEFM**:
+
+| Motivo | Qué pasa con LEFM clásica ($t^2 G = G_c$) | Qué resuelve el criterio acoplado incremental (FFM) |
+|---|---|---|
+| **1. Recupera Griffith automáticamente** | Sólo sabe predecir avance infinitesimal continuo cuando $G$ decrece con la longitud | Cuando $G_{\mathrm{inc}}(\Delta a)$ decrece con $\Delta a$, el mínimo cae en $\Delta a \to 0$ y reproduce exactamente $t^2 G = G_c$ (rama estable) |
+| **2. Saltos finitos y reiniciación** | Falla si $G_{\mathrm{inc}}$ crece con $\Delta a$ o si la grieta atraviesa un taladro, interfase o cambio de material (donde la singularidad desaparece o no basta para decidir el tamaño del salto) | Predice de forma natural tanto crecimiento continuo como **nuevos saltos finitos** ($\Delta a^\star > 0$ con $t^\star < t_G$) y reiniciaciones en el mismo marco |
+| **3. Tramos inestables a control fijo** | Tras una iniciación sobrecrítica ($t_c^2 G(l_c) > G_c$), sólo diagnostica «inestable» sin regla propia para elegir el avance o acotar la parada | Permite comparar la regla `'local'` (parada cuasiestática + cota de sobrepaso) y la regla PMTE-SC (`'min_energy'`) minimizando $\Delta\mathcal{E}(\Delta a)$ a control fijo |
+| **4. Limitación de Abaqus XFEM en 2D** | Exige $K_I, K_{II}$ o integral $J$, pero Abaqus **no ofrece integrales de contorno con XFEM en 2D** (sólo en 3D estacionario, apartado 4.5); remallar conformemente en cada paso rompería la automatización | El balance de Betti entre dos estados XFEM sí funciona en 2D sobre la misma malla, sin dependencias ni subrutinas, y se valida fuera del bucle con XFEM-VCCT y con mallas conformes de integral $J$ |
+
 ### 4.1 Qué pasa justo después del salto
 
 A la carga de iniciación $t_c$ se compara la tasa diferencial $t_c^2\,G(l_c)$ en la nueva punta con la tenacidad $G_c$. Si el criterio energético se cumple con igualdad en el salto inicial, $t_c^2G_{inc}(l_c)=G_c$. Para una sola punta que puede prolongarse por la misma trayectoria y una rama energética derivable, la relación entre las tasas y la pendiente de $t_{EC}$ da
@@ -55,6 +80,8 @@ Así, si la rama energética baja en el cruce, la punta queda sobrecrítica. En 
 | Crítica e inestable | $t_c^2\,G(l_c)=G_c$ y $G$ crece con $a$, con el control fijado | Cualquier perturbación la hace crecer |
 | Subcrítica en esta dirección | $t_c^2\,G(l_c)\lt G_c$ | No avanza por ahí con esta carga. No excluye otro salto finito |
 | Indeterminada | $G$ no se ha podido estimar con la resolución disponible | Se dice así |
+
+> **Intuición rápida.** En la punta compiten la energía disponible para abrir un infinitésimo más ($t^2 G(a)$) frente al «precio» por crear superficie nueva ($G_c$): **subcrítica** significa que falta energía (la grieta se queda quieta hasta subir $t$); **crítica** significa energía justa en equilibrio (es **estable** si al alargarse $G$ baja y se frena sola, o **inestable** si $G$ sube y cualquier perturbación la dispara); **sobrecrítica** significa que ya sobra energía a la carga actual (la grieta sigue rompiendo a $t$ constante hasta alcanzar una zona de parada o el borde).
 
 Con el criterio puntual, si $l_c$ es la primera longitud admisible de una familia continua y hay candidatas inmediatamente menores, estas ya satisfacen la condición tensional a $t_c$. Su balance energético es negativo y alcanza cero en $l_c$. Si la grieta puede prolongarse por la misma trayectoria y el balance es derivable, la pendiente de $t_c^2RE(l)-G_c l$ es entonces no negativa en $l_c$, de modo que $t_c^2G(l_c)\ge G_c$. Los extremos impuestos y los cambios de dirección o de material requieren su propio diagnóstico.
 
@@ -113,6 +140,10 @@ La longitud $l_{ch}/(2\pi)$ es además donde se cruzan las dos condiciones junto
 
 Los valores de $d_{ex}$ y de $\Delta a_{\min}$ son de partida. Se fijan en F3-T1 midiendo el campo junto a una punta XFEM en la malla real.
 
+![Teoría y resultados de la Fase 3: de la iniciación FFM a la historia completa de crecimiento](figuras/esquema-fase3-umbrales-y-historia.png)
+
+> **Cómo leer la figura.** A la izquierda, el mismo criterio acoplado incremental sobre una grieta existente cubre los dos regímenes: si $G_{\mathrm{inc}}$ decrece con $\Delta a$, la curva $t_{EC}$ sube desde $t_G$ y el límite $\Delta a \to 0$ recupera Griffith; si $G_{\mathrm{inc}}$ crece con $\Delta a$, $t_{EC}$ baja y cruza a $t_{SC}$ en un nuevo salto finito $(\Delta a^\star, t^\star < t_G)$ por debajo de la escala $l_{ch}/(2\pi)$. A la derecha, la curva carga–longitud $t(a)$ que construye `modGrowth`: iniciación FFM (episodio 1), tramo inestable a control fijo hasta la parada cuasiestática y su cota de sobrepaso (episodio 2), rama estable tipo Griffith subiendo $t$ (episodio 3) y parada final (episodio 4).
+
 ### 4.3 El principio de mínima energía total con condición de tensión
 
 Propuesto por [Mantič (2014)](10-referencias.md#mantic2014) como formulación alternativa del criterio acoplado. Para una carga dada:
@@ -141,6 +172,10 @@ No necesita subrutinas de usuario. Cuatro precisiones:
 - **En el primer umbral las dos reglas coinciden**: con las mismas candidatas y las mismas leyes, existe un avance admisible que no aumenta la energía si y sólo si existe uno con $t_{CC}\le t$. Lo que puede diferir es la longitud elegida: en el umbral todas las candidatas que pasan minimizan $t_{CC}$, pero no tienen por qué empatar en energía.
 - **No avanzar también compite**, y vale cero. Para disparar un avance se exige uno positivo y admisible que no aumente la energía; la igualdad con no avanzar se resuelve a favor del avance, y se anota.
 - **El mínimo da el salto de esta regla y de esta familia de candidatas**, no la longitud física final. La bisección en la carga es una forma de implementarlo, no parte del principio.
+
+![Crecimiento incremental (Fase 3): estados de referencia/candidata y reglas de salto](figuras/esquema-fase3-referencia-y-reglas.png)
+
+> **Cómo leer la figura.** A la izquierda se contrastan los dos estados que simula Abaqus en cada paso: el Estado 1 (referencia con la grieta consolidada $\Gamma$) entrega gratis el perfil $\sigma_{nn}^{\Gamma}(x)$ (excluyendo $d_{\mathrm{ex}}$) y las reacciones de referencia; cada Estado 2 añade el tramo candidato $\delta\Gamma$ de longitud $\Delta a \ge 3h$ para calcular $R_1$ por Betti y $t_{EC}(\Delta a)$ pagando energía superficial $\Delta S$ sólo sobre $\delta\Gamma$. A la derecha, a carga fija en un tramo inestable, la regla `'local'` elige el menor incremento admisible y repite paso a paso, mientras PMTE-SC (`'min_energy'`) elige directamente el mínimo de la variación de energía total $\Delta\mathcal{E}(\Delta a)$ dentro de la ventana admisible en tensión ($t_{SC} \le t$).
 
 ### 4.4 Dirección de crecimiento
 
@@ -183,16 +218,69 @@ Abaqus incluye un caso de verificación oficial de propagación con XFEM en una 
 
 ### 5.2 Arquitectura del bucle
 
+La arquitectura sigue el mismo principio de desacoplamiento del resto del proyecto: `modGrowth.py` gobierna la historia de crecimiento sin duplicar el optimizador ni el motor FEM, reutilizando `minimize_cc` (Fase 1) y `Compute_crit_factor_FFM` (generalizada con referencia con grieta). La propagación propia de Abaqus (`XFEM-VCCT`) vive en un guion paralelo como comparador independiente.
+
 ```mermaid
-flowchart LR
-    I["Iniciación<br/>(Fases 1 y 2)"] -->|"grieta l_c, carga t_c"| G["modGrowth<br/>bucle de crecimiento"]
-    G -->|"grieta actual + candidato"| O["minimize_cc<br/>(Fase 1)"]
-    O --> F["Compute_crit_factor_FFM<br/>referencia: modelo con la grieta actual"]
-    F --> X["Abaqus/Standard<br/>XFEM de varios tramos"]
-    G --> H["Historia: longitud, carga,<br/>reacción, energías, estado"]
-    H --> V["modVisualization<br/>curva carga–longitud y trayectoria"]
-    G -.->|"misma grieta inicial"| A["Comparación:<br/>XFEM-VCCT de Abaqus"]
+flowchart TD
+    M1["M1. Iniciación (Fases 1 y 2)<br/>Grieta inicial Γ (l_c) y carga t_c"]
+    M2["M2. modGrowth.py<br/>Bucle de crecimiento incremental"]
+    M3["M3. minimize_cc (modOptimization.py)<br/>Búsqueda del incremento candidato Δa*"]
+    M4["M4. Compute_crit_factor_FFM (FFMcracking.py)<br/>Referencia con grieta consolidada Γ + Betti"]
+    M5["M5. Abaqus/Standard<br/>XFEM de varios tramos (sin remallar)"]
+    M6["M6. Historia y modVisualization.py<br/>Curva t(a), reacciones, trayectoria y ODB"]
+    M7["M7. Comparador independiente (guion aparte)<br/>Abaqus XFEM-VCCT desde la misma Γ"]
+
+    M1 -->|"Γ (l_c), t_c, config"| M2
+    M2 -->|"grieta actual Γ + candidatos"| M3
+    M3 -->|"candidata Γ ∪ δΓ"| M4
+    M4 -->|"estado de ref. / candidato"| M5
+    M5 -->|"ODB: σ_nn^Γ, U, RF"| M4
+    M4 -->|"t_CC, t_SC, t_EC, R_1, DE"| M3
+    M3 -->|"t*, Δa* y evaluaciones"| M2
+    M2 -->|"historia paso a paso"| M6
+    M2 -.->|"misma grieta inicial Γ"| M7
+
+    classDef inOut fill:#f1f5f9,stroke:#475569,color:#0f172a,stroke-width:1.5px;
+    classDef nuevo fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:1.5px;
+    classDef ampliado fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:1.5px;
+    classDef externo fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:1.5px;
+
+    class M1,M7 inOut;
+    class M2 nuevo;
+    class M3,M4,M6 ampliado;
+    class M5 externo;
 ```
+
+**Paso a paso bloque a bloque (`M1`–`M7`):**
+
+1. **`M1` — Iniciación (Fases 1 y 2):**
+   - **Entra:** el modelo intacto, la familia de grietas y `FFMConfig`.
+   - **Se define / calcula:** la grieta de iniciación $\Gamma$ (con longitud $l_c$), su factor crítico $t_c$ y el diagnóstico inicial de estabilidad $t_c^2 G(l_c)/G_c$.
+   - **Sale:** el estado de partida $(\Gamma, t_c)$ hacia `modGrowth.py`.
+2. **`M2` — `modGrowth.py` (bucle de crecimiento incremental):**
+   - **Entra:** $\Gamma$, $t_c$, el modelo base y las banderas `GROWTH_*` de `FFMConfig`.
+   - **Se define / calcula:** gestiona la grieta consolidada actual, el control $t$, la decisión entre avanzar a control fijo o subir $t$, las reglas de salto (`'local'` / `'min_energy'`), la consolidación y las condiciones de parada (detalle completo en el apartado 6.1).
+   - **Sale:** la lista de candidatos hacia `minimize_cc` en cada paso y, al terminar, la historia completa de crecimiento hacia `M6`.
+3. **`M3` — `minimize_cc` (`src/modOptimization.py`, Fase 1):**
+   - **Entra:** el intervalo de incrementos candidatos $[\Delta a_{\min}, \Delta a_{\max}]$, el perfil de tensiones del estado de referencia y `config`.
+   - **Se define / calcula:** ejecuta la estrategia determinista `'crossing'` (con respaldo `'bayesian'` intacto si aplica) exactamente igual que en iniciación, pero tomando como variable el incremento $\Delta a$ desde la punta actual.
+   - **Sale:** la mejor candidata finita $\Delta a^\star$, su factor $t^\star$ y el registro de evaluaciones/caché hacia `M2`.
+4. **`M4` — `Compute_crit_factor_FFM` (`src/FFMcracking.py`):**
+   - **Entra:** la grieta consolidada $\Gamma$ y el tramo candidato $\delta\Gamma$.
+   - **Se define / calcula:** garantiza el ODB de referencia con $\Gamma$ (en lugar del modelo sin grieta), extrae $\sigma_{nn}^{\Gamma}$ excluyendo $d_{\mathrm{ex}}$, lanza la candidata $\Gamma \cup \delta\Gamma$, evalúa $R_1$ por Betti entre los dos estados con grieta y calcula $DE = G_c \Delta S$ sólo sobre $\delta\Gamma$.
+   - **Sale:** $[t_{CC}, t_{SC}, t_{EC}]$ y `details` (`R_1`, `DE`, longitud medida, estado del job) de vuelta a `M3`.
+5. **`M5` — Abaqus/Standard (XFEM de varios tramos):**
+   - **Entra:** el modelo `.inp` base con la polilínea consolidada $\Gamma$ (Estado 1) o ampliada $\Gamma \cup \delta\Gamma$ (Estado 2) y los umbrales de daño artificiales de corte geométrico.
+   - **Se define / calcula:** resuelve el equilibrio elástico lineal en doble precisión sin remallar.
+   - **Sale:** los ODB con tensiones, desplazamientos `U` y fuerzas nodales `RF` en el contorno físico.
+6. **`M6` — Historia y `modVisualization.py`:**
+   - **Entra:** el registro paso a paso de `modGrowth.py` (longitudes, control $t$, reacciones, energías, $G_{\mathrm{inc}}$, $G$, regla aplicada y clasificación de cada episodio).
+   - **Se define / calcula:** escribe la traza JSON y genera la curva carga–longitud $t(a)$, la trayectoria acumulada sobre el modelo y, como ampliación (issue #6), un ODB con un *frame* por paso.
+   - **Sale:** resultados verificables y figuras listas para análisis.
+7. **`M7` — Comparador independiente (`XFEM-VCCT` de Abaqus, guion aparte):**
+   - **Entra:** la misma malla y la misma grieta inicial $\Gamma$ de longitud $l_c$.
+   - **Se define / calcula:** propaga la grieta usando el criterio VCCT nativo de Abaqus para contrastar el disparo $\sqrt{G_c/G(l_c)}$, la curva $G(a)$ y la parada (apartado 7.1). No interviene en las decisiones de `M2`.
+   - **Sale:** curva comparativa independiente.
 
 ### 5.3 Por qué no una librería de Python
 
@@ -210,30 +298,209 @@ Todas chocan con la regla de cero dependencias dentro de Abaqus. Detalle y enlac
 
 ### 6.1 Flujo
 
+Para seguir el algoritmo sin perder de vista qué es cada magnitud, esta tabla resume las variables que viajan por el bucle:
+
+| Variable | Qué representa en el bucle de crecimiento |
+|---|---|
+| $\Gamma$ | Grieta **consolidada** actual (todas las porciones ya abiertas y aceptadas en pasos anteriores, empezando por la grieta inicial de longitud $l_c$) |
+| $\delta\Gamma$ | Incremento **candidato** de grieta que se ensaya a continuación desde la punta de $\Gamma$, definido por su longitud $\Delta a$ y su ángulo $\theta$ |
+| $h$, $d_{\mathrm{ex}}$, $\Delta a_{\min}$ | Tamaño de elemento junto a la punta ($h$), zona excluida al leer tensiones ($d_{\mathrm{ex}} \approx 2h$) y paso mínimo ensayable ($\Delta a_{\min} \ge 3h$) |
+| $R_1(\Delta a)$, $\Delta S$ | Energía potencial liberada a carga unitaria al pasar de $\Gamma$ a $\Gamma \cup \delta\Gamma$ (calculada por Betti entre los dos estados con grieta) y superficie **nueva** creada ($\Delta S = B\,\Delta a$ si el espesor $B$ es constante) |
+| $G_{\mathrm{inc}}$, $G$ | Tasa incremental $G_{\mathrm{inc}} = R_1 / \Delta S$ sobre el tramo $\Delta a$, y tasa diferencial $G$ en la punta (extrapolada desde dos incrementos pequeños y contrastada con integral $J$) |
+| $t$, $t^\star$, $t_G$ | Factor de control actual ($t$, empieza en $t_c$), mejor umbral entre incrementos finitos ensayados ($t^\star = \min_{\Delta a \ge \Delta a_{\min}} t_{CC}$) y umbral de Griffith en la punta ($t_G = \sqrt{G_c / G}$) |
+| $\Delta\mathcal{E}(\Delta a)$ | Variación de energía total a control fijo $t$: $\Delta\mathcal{E}(\Delta a) = G_c \Delta S - t^2 R_1(\Delta a)$, que minimiza la regla PMTE-SC (`'min_energy'`) entre candidatos admisibles en tensión |
+
+#### Árbol principal del bucle de crecimiento (`CR0`–`CR7`)
+
+El flujo global se organiza en siete bloques principales con tres subárboles dedicados (`CR2`, `CR3` y `CR4`) para que cada decisión quede aislada y sea fácil de verificar:
+
 ```mermaid
 flowchart TD
-    S(["Grieta de iniciación Γ, control t = t_c"]) --> R["1. Resolver el estado de referencia<br/>con la grieta actual, a carga unitaria"]
-    R --> C["2. Familia de incrementos candidatos<br/>(Δa, θ) desde la punta"]
-    C --> E["3. Criterio acoplado incremental:<br/>t_SC del estado de referencia<br/>t_EC de cada estado con el incremento"]
-    E --> M["4. Dos umbrales: el menor t_CC entre los<br/>incrementos ensayados, t*, y el de Griffith<br/>en la punta, t_G, si se ha podido estimar"]
-    M --> D{"5. ¿Qué se puede afirmar<br/>con el control actual t?"}
-    D -->|"hay un incremento ensayado<br/>con t_CC ≤ t"| K["Mantener t y elegir el incremento<br/>con la regla de salto"]
-    D -->|"ninguno admisible, t_G > t<br/>y sin valle anterior al umbral"| U["Subir el control al primero<br/>de los dos umbrales"]
-    D -->|"ninguno admisible, t_G ≤ t<br/>y sin valle admisible"| A["Parada dentro del paso mínimo si G decrece<br/>y falla la energía, o límite inferior no resuelto"]
-    D -->|"t_G incierto o valle<br/>sin descartar"| N(["Primer evento no resuelto"])
-    U -->|"manda t* o empata"| K
-    U -->|"manda t_G en rama estable"| K2["Registrar longitud y control de equilibrio<br/>antes de dar el paso numérico"]
-    U -->|"t_G < t* sin rama decreciente<br/>resuelta o tensión bloquea"| A
-    A --> Z(["Historia y trayectoria"])
-    K --> P{"¿Cambia la grieta<br/>que ve el modelo?"}
-    K2 --> P
-    P -->|"no"| Z2(["Parada: sin progreso"])
-    P -->|"sí"| Q["6. Consolidar el incremento<br/>en la grieta actual"]
-    Q --> W["7. Registrar y clasificar el avance"]
-    W --> T{"8. ¿Parar?"}
-    T -->|"no"| R
-    T -->|"sí"| Z
+    CR0(["CR0. Inicio: grieta consolidada Γ (l_c)<br/>y control t = t_c + diagnóstico inicial"])
+    CR1["CR1. Estado de referencia con Γ<br/>(Abaqus a carga unitaria / caché)"]
+    CR2["CR2. Candidatos (Δa, θ) y dos umbrales (t*, t_G)<br/>[Detalle en Subárbol CR2]"]
+    CR3["CR3. Decisión a control fijo t<br/>[Detalle en Subárbol CR3]"]
+    CR4["CR4. Regla de salto y control de progreso XFEM<br/>[Detalle en Subárbol CR4]"]
+    CR5["CR5. Consolidar δΓ en la grieta actual Γ"]
+    CR6["CR6. Registrar paso y clasificar episodio"]
+    CR7{"CR7. ¿Se cumple alguna<br/>condición de parada?"}
+
+    CR_NR(["Salida: primer evento o<br/>límite inferior no resuelto"])
+    CR_NP(["Salida: parada sin progreso XFEM"])
+    CR_OUT(["Salida final: historia t(a),<br/>trayectoria y traza"])
+
+    CR0 --> CR1
+    CR1 --> CR2
+    CR2 --> CR3
+    CR3 -->|"avance autorizado<br/>(t fija o subida)"| CR4
+    CR3 -->|"no resuelto o parada<br/>en paso mínimo"| CR_NR
+    CR4 -->|"sí cambia la grieta<br/>en el modelo"| CR5
+    CR4 -->|"sin progreso XFEM"| CR_NP
+    CR5 --> CR6
+    CR6 --> CR7
+    CR7 -->|"no · siguiente paso"| CR1
+    CR7 -->|"sí"| CR_OUT
+
+    classDef inOut fill:#f1f5f9,stroke:#475569,color:#0f172a,stroke-width:1.5px;
+    classDef bloque fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:1.5px;
+    classDef sub fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:1.5px;
+    classDef decision fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:1.5px;
+    classDef alerta fill:#fee2e2,stroke:#dc2626,color:#7f1d1d,stroke-width:1.5px;
+
+    class CR0,CR_OUT inOut;
+    class CR1,CR5,CR6 bloque;
+    class CR2,CR3,CR4 sub;
+    class CR7 decision;
+    class CR_NR,CR_NP alerta;
 ```
+
+**Paso a paso del árbol principal (`CR0`–`CR7`):**
+
+1. **`CR0` — Punto de partida e informe inicial:**
+   - **Entra:** la grieta de iniciación $\Gamma$ de longitud $l_c$, su factor crítico $t_c$ (de las Fases 1–2) y `FFMConfig`.
+   - **Se define / calcula:** fija el control inicial $t = t_c$ y emite el diagnóstico de estabilidad inicial $t_c^2 G(l_c)/G_c$ del apartado 4.1.
+   - **Sale:** el primer estado consolidado $(\Gamma, t)$ hacia `CR1`.
+2. **`CR1` — Estado de referencia con la grieta actual $\Gamma$:**
+   - **Entra:** la geometría consolidada $\Gamma$ y el modelo `.inp`.
+   - **Se define / calcula:** resuelve en Abaqus (o recupera de caché por clave de `.inp` + paso + geometría de $\Gamma$, o reutiliza directamente el ODB de la candidata consolidada en el paso anterior) el equilibrio elástico lineal a carga unitaria con $\Gamma$ abierta.
+   - **Sale:** el ODB de referencia (Estado 1) con sus tensiones $\sigma_{nn}^{\Gamma}$ y reacciones de contorno.
+3. **`CR2` — Candidatos $(\Delta a, \theta)$ y dos umbrales $(t^\star, t_G)$ *(Subárbol CR2)*:**
+   - **Entra:** el ODB de referencia de $\Gamma$, el ligamento restante y las banderas `GROWTH_DIRECTION`, `GROWTH_MIN_INCREMENT`, `GROWTH_MAX_INCREMENT`.
+   - **Se define / calcula:** genera la familia de avances candidatos, evalúa el criterio acoplado incremental ($t_{SC}$ en Estado 1 y $t_{EC}$ por Betti entre Estado 1 y Estado 2), obtiene el mejor umbral finito $t^\star$ con `minimize_cc` y estima aparte el umbral de Griffith en la punta $t_G = \sqrt{G_c/G}$.
+   - **Sale:** $(t^\star, \Delta a^\star)$, $t_G$ con su incertidumbre, la tendencia de $G$ y las evaluaciones cacheadas hacia `CR3`.
+4. **`CR3` — Decisión a control fijo $t$ *(Subárbol CR3)*:**
+   - **Entra:** el control actual $t$, los dos umbrales $(t^\star, t_G)$, las cotas por celdas de `minimize_cc` y la tendencia de $G$.
+   - **Se define / calcula:** clasifica la situación en uno de los cuatro casos del paso 5: avanzar manteniendo $t$, subir $t$ hasta $\min(t^\star, t_G)$ (salto finito o equilibrio de Griffith en rama estable), detenerse por parada dentro del paso mínimo / límite inferior no resuelto, o parar por primer evento no resuelto.
+   - **Sale:** autorización de avance (con $t$ mantenido o actualizado y el modo de avance) hacia `CR4`, o salida anticipada registrada (`CR_NR`).
+5. **`CR4` — Regla de salto y control de progreso XFEM *(Subárbol CR4)*:**
+   - **Entra:** la autorización de `CR3`, el control $t$ activo, `GROWTH_JUMP_RULE` (`'local'` o `'min_energy'`) y las evaluaciones ya disponibles.
+   - **Se define / calcula:** elige el incremento concreto $\delta\Gamma = (\Delta a, \theta)$ según la regla activa (o el paso numérico de muestreo en rama estable de Griffith) y comprueba que el nuevo corte cambie realmente los elementos enriquecidos en Abaqus XFEM.
+   - **Sale:** el tramo aceptado $\delta\Gamma$ hacia `CR5`, o terminación controlada (`CR_NP`) si no hay progreso real en el modelo.
+6. **`CR5` — Consolidación del incremento en $\Gamma$:**
+   - **Entra:** $\Gamma$ y el tramo aceptado $\delta\Gamma$.
+   - **Se define / calcula:** incorpora $\delta\Gamma$ a la lista de tramos consolidados (`Γ ← Γ ∪ δΓ`). Si el ODB de esa candidata ya cumple las mismas condiciones de malla, contorno y salidas, queda listo para actuar como referencia del paso siguiente sin repetir el análisis.
+   - **Sale:** la nueva grieta consolidada $\Gamma$ hacia `CR6`.
+7. **`CR6` — Registro del paso y clasificación del episodio:**
+   - **Entra:** geometrías antes y después, umbrales $(t^\star, t_G)$, control $t$, reacciones, energías, $G_{\mathrm{inc}}$, $G$ y regla aplicada.
+   - **Se define / calcula:** anota el paso en la historia y en la traza JSON, separando el incremento que fija el umbral del incremento consolidado, y clasifica el episodio (avance continuo estable de Griffith, salto finito o subpaso inestable a control constante).
+   - **Sale:** historia actualizada hacia `CR7`.
+8. **`CR7` — Comprobación de parada:**
+   - **Entra:** la geometría consolidada $\Gamma$, el control $t$, el contador de pasos y los límites de configuración (`GROWTH_MAX_STEPS`, `GROWTH_MAX_LOAD`).
+   - **Se define / calcula:** comprueba si la grieta alcanzó un contorno o agotó el ligamento, si se superó `GROWTH_MAX_LOAD` o `GROWTH_MAX_STEPS`, o si hubo error de análisis/energía.
+   - **Sale:** si no se cumple ninguna parada, vuelve a `CR1` para el siguiente paso; si se cumple, entrega la historia completa $t(a)$, la trayectoria y la traza (`CR_OUT`).
+
+---
+
+#### Subárbol CR2 — Candidatos y dos umbrales ($t^\star$ y $t_G$)
+
+- **Entra:** el Estado 1 (referencia con $\Gamma$), el ligamento disponible y la configuración (`GROWTH_DIRECTION`, `GROWTH_MIN_INCREMENT`, `GROWTH_MAX_INCREMENT`).
+- **Se define / calcula:** separa la lectura barata de tensiones sobre $\Gamma$ de las simulaciones XFEM con incremento $\Gamma \cup \delta\Gamma$, y obtiene los dos umbrales que compiten en la punta: el finito $t^\star$ y el diferencial de Griffith $t_G$.
+- **Sale:** $(t^\star, \Delta a^\star)$, $t_G$ con su incertidumbre, la tendencia de $G$ y la tabla de evaluaciones cacheadas hacia `CR3`.
+
+```mermaid
+flowchart TD
+    CR2_1["CR2.1 Generar familia de incrementos candidatos<br/>Δa ∈ [Δa_min, Δa_max] y dirección(es) θ"]
+    CR2_2["CR2.2 Leer perfil σ_nn^Γ en Estado 1<br/>(regla de exclusión d_ex ≈ 2h) → t_SC(Δa) gratis"]
+    CR2_3["CR2.3 Evaluar candidatas Γ ∪ δΓ en Abaqus<br/>Betti (Estado 1 vs. 2) + ΔS sólo en δΓ → t_EC(Δa)"]
+    CR2_4["CR2.4 Buscar mínimo finito t* con minimize_cc<br/>(estrategia 'crossing' + respaldo 'bayesian')"]
+    CR2_5["CR2.5 Estimar tasa diferencial G y umbral t_G = √(G_c/G)<br/>por extrapolación G ≈ 2·G_inc(Δa) − G_inc(2Δa)"]
+
+    CR2_1 --> CR2_2 --> CR2_3 --> CR2_4 --> CR2_5
+
+    classDef paso fill:#fefce8,stroke:#ca8a04,color:#713f12,stroke-width:1.4px;
+    class CR2_1,CR2_2,CR2_3,CR2_4,CR2_5 paso;
+```
+
+**Paso a paso interno (`CR2.1`–`CR2.5`):**
+
+1. **`CR2.1`:** construye el rango $[\Delta a_{\min}, \Delta a_{\max}]$ desde la punta actual (con $\Delta a_{\min} \ge 3h$ por defecto y $\Delta a_{\max}$ hasta el borde del ligamento). Con `GROWTH_DIRECTION='fixed'` usa la dirección del último tramo; con `'coupled'` genera un abanico de ángulos $\theta$.
+2. **`CR2.2`:** extrae $\sigma_{nn}^{\Gamma}(x)$ del ODB de referencia a lo largo de cada dirección, descartando las muestras a menos de $d_{\mathrm{ex}} \approx 2h$ de la punta XFEM, y construye el perfil $t_{SC}(\Delta a)$ sin lanzar ningún job adicional.
+3. **`CR2.3`:** para cada longitud solicitada, inserta $\Gamma \cup \delta\Gamma$ en la misma malla XFEM, calcula $R_1$ con la suma de Betti entre el Estado 1 y el Estado 2 (aplicando la regla del signo de $R_1$ de la Fase 1) y calcula $t_{EC}(\Delta a) = \sqrt{G_c \Delta S / R_1}$ cobrando $\Delta S$ sólo sobre el corte nuevo dentro del material.
+4. **`CR2.4`:** `minimize_cc` minimiza $t_{CC}(\Delta a) = \max(t_{SC}, t_{EC})$ sobre $\Delta a \ge \Delta a_{\min}$ y devuelve la candidata finita $(\Delta a^\star, t^\star)$ junto con las cotas por celdas que acotan posibles valles no muestreados.
+5. **`CR2.5`:** estima la tasa diferencial en la punta $G \approx 2\,G_{\mathrm{inc}}(\Delta a) - G_{\mathrm{inc}}(2\Delta a)$ a partir de dos incrementos pequeños (reutilizando caché si ya están evaluados), calcula $t_G = \sqrt{G_c / G}$ y compara su variación e incertidumbre frente a la tolerancia calibrada con la integral $J$.
+
+---
+
+#### Subárbol CR3 — Decisión a control fijo $t$
+
+- **Entra:** el control actual $t$, los umbrales $(t^\star, t_G)$, las cotas por celdas y la tendencia de $G$ procedentes de `CR2`.
+- **Se define / calcula:** decide si la grieta ya puede avanzar sin subir la carga, si hay que subir el control hasta el primer evento físico (salto finito $t^\star$ o equilibrio estable de Griffith $t_G$), o si la resolución no permite clasificar sin ambigüedad.
+- **Sale:** autorización hacia `CR4` (con $t$ fijo o subido) o detención controlada (`CR_NR`).
+
+```mermaid
+flowchart TD
+    CR3_0{"CR3.0 Clasificar el estado<br/>al control actual t"}
+    CR3_1["CR3.1 Caso 1 · Hay candidato admisible (t_CC ≤ t)<br/>Mantener t constante → tramo inestable / salto"]
+    CR3_2["CR3.2 Caso 2 · Punta subcrítica (t_G > t, sin valle previo)<br/>Subir control a min(t*, t_G)"]
+    CR3_2a["CR3.2a Manda t* (o empate con candidata finita)<br/>Fijar t = t* y aplicar regla de salto"]
+    CR3_2b["CR3.2b Manda t_G en rama estable (G decrece)<br/>Registrar equilibrio (a_k, t_G) y dar paso numérico"]
+    CR3_3["CR3.3 Caso 3 · Punta crítica sin avance resuelto (t_G ≤ t < t*)<br/>Parada dentro del paso mínimo o límite inferior no resuelto"]
+    CR3_4["CR3.4 Caso 4 · t_G incierto o valle sin descartar<br/>Detener como 'primer evento no resuelto'"]
+
+    CR3_0 -->|"t_CC(Δa) ≤ t"| CR3_1
+    CR3_0 -->|"ninguno admisible,<br/>t_G > t y cota cerrada"| CR3_2
+    CR3_0 -->|"ninguno admisible,<br/>t_G ≤ t"| CR3_3
+    CR3_0 -->|"t_G incierto o<br/>cota abierta"| CR3_4
+
+    CR3_2 -->|"t* ≤ t_G"| CR3_2a
+    CR3_2 -->|"t_G < t* y G decrece"| CR3_2b
+    CR3_2 -->|"t_G < t* sin rama decreciente<br/>resuelta o tensión bloquea"| CR3_3
+
+    classDef dec fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:1.4px;
+    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:1.4px;
+    classDef warn fill:#fee2e2,stroke:#dc2626,color:#7f1d1d,stroke-width:1.4px;
+
+    class CR3_0,CR3_2 dec;
+    class CR3_1,CR3_2a,CR3_2b ok;
+    class CR3_3,CR3_4 warn;
+```
+
+**Paso a paso interno (`CR3.1`–`CR3.4`):**
+
+1. **`CR3.1` (hay incremento admisible a control actual):** al menos una candidata cumple $t_{CC}(\Delta a) \le t$. No se sube la carga: el control $t$ queda fijo y se pasa a `CR4` para aplicar la regla de salto (`'local'` o `'min_energy'`).
+2. **`CR3.2` (punta subcrítica, $t_G > t$, con cota cerrada):** ningún avance es admisible al control actual y las cotas descartan un valle previo. El control se sube hasta $\min(t^\star, t_G)$:
+   - **`CR3.2a`:** si manda $t^\star$ (o hay empate con candidata finita), se fija $t = t^\star$ y se pasa a `CR4` para elegir el salto.
+   - **`CR3.2b`:** si manda $t_G$ sobre una rama estable verificada ($G$ decrece y la tensión no bloquea $\Delta a_{\min}$), se registra primero el punto de equilibrio $(a_k, t_G(a_k))$ con su reacción y se pasa a `CR4` con el paso numérico de muestreo.
+   - Si $t_G < t^\star$ pero la rama decreciente no está resuelta o la tensión bloquea el paso mínimo, deriva a **`CR3.3`**.
+3. **`CR3.3` (punta crítica sin incremento resuelto, $t_G \le t < t^\star$):** si $G$ decrece y $t_{EC}(\Delta a_{\min}) > t$, la parada cuasiestática cae dentro de $[a, a + \Delta a_{\min}]$; si la tensión bloquea o la tendencia de $G$ no está resuelta, se informa «límite inferior no resuelto».
+4. **`CR3.4` (primer evento no resuelto):** si el ruido impide estimar $t_G$, ordenar los umbrales o descartar un valle anterior, el bucle guarda el intervalo y se detiene sin inventar un avance.
+
+---
+
+#### Subárbol CR4 — Regla de salto y verificación de progreso XFEM
+
+- **Entra:** el control activo $t$, las evaluaciones ya cacheadas para $\Gamma$, el modo recibido de `CR3` y la bandera `GROWTH_JUMP_RULE`.
+- **Se define / calcula:** selecciona el tramo concreto $\delta\Gamma = (\Delta a, \theta)$ que se va a consolidar y verifica que el corte XFEM realmente modifique los elementos agrietados del modelo.
+- **Sale:** $\delta\Gamma$ aceptado hacia `CR5`, o terminación controlada `CR_NP` («parada: sin progreso»).
+
+```mermaid
+flowchart TD
+    CR4_0{"CR4.0 ¿Qué modo de avance<br/>entra desde CR3?"}
+    CR4_1["CR4.1 Regla 'local'<br/>Menor Δa ≥ Δa_min con t_CC(Δa) ≤ t<br/>(si hay varios ángulos, menor t_CC)"]
+    CR4_2["CR4.2 Regla PMTE-SC ('min_energy')<br/>Minimizar ΔE(Δa) = G_c·ΔS − t²·R_1(Δa)<br/>en intervalos con t_SC ≤ t (ampliar ventana si trunca)"]
+    CR4_3["CR4.3 Paso numérico en rama estable (Griffith)<br/>Tomar Δa = GROWTH_MIN_INCREMENT para muestrear la rama"]
+    CR4_4{"CR4.4 ¿El avance elegido es ≥ Δa_min<br/>y cambia los elementos cortados por XFEM?"}
+
+    CR4_0 -->|"salto / inestable<br/>GROWTH_JUMP_RULE='local'"| CR4_1
+    CR4_0 -->|"salto / inestable<br/>GROWTH_JUMP_RULE='min_energy'"| CR4_2
+    CR4_0 -->|"rama estable (CR3.2b)"| CR4_3
+    CR4_1 --> CR4_4
+    CR4_2 --> CR4_4
+    CR4_3 --> CR4_4
+
+    classDef dec fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:1.4px;
+    classDef regla fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:1.4px;
+
+    class CR4_0,CR4_4 dec;
+    class CR4_1,CR4_2,CR4_3 regla;
+```
+
+**Paso a paso interno (`CR4.1`–`CR4.4`):**
+
+1. **`CR4.1` (regla `'local'`):** escoge el menor $\Delta a \ge \Delta a_{\min}$ que verifica simultáneamente tensión y energía ($t_{CC}(\Delta a) \le t$), a partir de las evaluaciones cacheadas o con una búsqueda de raíz si hace falta. Con varios ángulos, a igual longitud gana el de menor $t_{CC}$. Al repetirse paso a paso a control constante, localiza el candidato cuasiestático de parada.
+2. **`CR4.2` (regla PMTE-SC / `'min_energy'`):** extrae del perfil de referencia los intervalos admisibles en tensión ($t_{SC}(\Delta a) \le t$), barre y refina los valles de $\Delta\mathcal{E}(\Delta a) = G_c \Delta S - t^2 R_1(\Delta a)$ (incluyendo el avance cero $\Delta\mathcal{E}(0)=0$ y reutilizando energías cacheadas) y elige el mínimo global entre todos los pares $(\Delta a, \theta)$ admisibles. Si el mínimo cae en el borde de una ventana artificial menor que el ligamento, amplía la ventana **sin consolidar** y repite.
+3. **`CR4.3` (muestreo en rama estable de Griffith):** cuando `CR3.2b` ya registró el equilibrio $(a_k, t_G(a_k))$, aplica el paso numérico `GROWTH_MIN_INCREMENT` sólo para avanzar al siguiente punto de la curva, donde se re-estimará $t_G(a_{k+1})$.
+4. **`CR4.4` (control de progreso real XFEM):** comprueba que el incremento no sea nulo, no quede por debajo de $\Delta a_{\min}$ y corte al menos un elemento nuevo en la malla XFEM. Si dos longitudes nominales distintas producen exactamente el mismo corte discreto, detiene el bucle como «parada: sin progreso» (`CR_NP`); en caso contrario entrega $\delta\Gamma$ a `CR5`.
 
 ### 6.2 Pasos
 
@@ -365,27 +632,114 @@ F3-T2 prepara modelos auxiliares con grieta convencional y malla adaptada en dos
 
 ## 9. Plan paso a paso
 
+### Árbol principal por etapas (`F3-E1`–`F3-E4`)
+
+La implantación de la Fase 3 se organiza en cuatro etapas secuenciales para validar la física del estado de referencia y de $G$ antes de lanzar historiales largos de crecimiento:
+
 ```mermaid
-flowchart LR
-    P["F2-T2 y F2-T3<br/>Geometría y tensiones por tramos"] --> T1["F3-T1<br/>Referencia con grieta"]
-    C["F0-T4<br/>Contorno físico por instancia y etiqueta"] --> T1
-    I["Iniciación y energía con signo"] --> T2["F3-T2<br/>Estabilidad y referencia J"]
-    T1 --> T3["F3-T3<br/>Bucle en dirección fija"]
+flowchart TD
+    E0(["Prerrequisitos de Fases 0–2<br/>F0-T4 (contorno físico), F1-T3 (energía con signo)<br/>y F2-T2/T3 (geometría y tensiones por tramos)"])
+    E1["F3-E1. Base del núcleo y diagnóstico<br/>F3-T1 (referencia con grieta) + F3-T2 (estabilidad y ref. J)"]
+    E2["F3-E2. Motor de crecimiento y reglas de salto<br/>F3-T3 (bucle fijo) + F3-T4 (PMTE-SC) + F3-T8 (dirección libre)"]
+    E3["F3-E3. Validación y comparadores de Abaqus<br/>F3-T5 (casos Mínimo/Objetivo) + F3-T6 (VCCT) + F3-T7 (cohesivo)"]
+    E4["F3-E4. Salidas y documentación<br/>F3-T9 (traza, figuras, ODB) + F3-T10 (wiki y guías)"]
+
+    E0 --> E1 --> E2 --> E3 --> E4
+
+    classDef inOut fill:#f1f5f9,stroke:#475569,color:#0f172a,stroke-width:1.5px;
+    classDef etapa fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:1.5px;
+
+    class E0 inOut;
+    class E1,E2,E3,E4 etapa;
+```
+
+**Paso a paso por etapas (`F3-E1`–`F3-E4`):**
+
+1. **`F3-E1` — Base del núcleo y diagnóstico (`F3-T1`, `F3-T2`):**
+   - **Entra:** el núcleo de Fase 2 con grietas por tramos, el contorno físico de `F0-T4` y la energía con signo de `F1-T3`.
+   - **Se hace:** generaliza el estado de referencia al modelo con grieta consolidada (`F3-T1`), verifica la prueba de aditividad $RE(a\to a+b)$ y calibra la extrapolación de $G$ frente a modelos conformes con integral $J$ (`F3-T2`).
+   - **Sale:** `Compute_crit_factor_FFM` lista para avances incrementales y diagnóstico de estabilidad en cada iniciación.
+2. **`F3-E2` — Motor de crecimiento y reglas de salto (`F3-T3`, `F3-T4`, `F3-T8`):**
+   - **Entra:** la evaluación incremental validada de `F3-E1`.
+   - **Se hace:** construye `modGrowth.py` en dirección fija con la regla `'local'` (`F3-T3`), añade la regla PMTE-SC `'min_energy'` (`F3-T4`) y extiende el bucle a dirección libre (`F3-T8`).
+   - **Sale:** motor completo capaz de generar historias $t(a)$ y trayectorias rectas o curvas.
+3. **`F3-E3` — Validación y comparadores de Abaqus (`F3-T5`, `F3-T6`, `F3-T7`):**
+   - **Entra:** el motor `modGrowth.py` y la referencia de integral $J$ de `F3-T2`.
+   - **Se hace:** ejecuta los casos de referencia (grieta central, viga doble, placa con taladro, circona PMTE-SC, grieta inclinada y trayectoria curva en `F3-T5`) y los contrastes independientes con XFEM-VCCT (`F3-T6`) y XFEM cohesivo (`F3-T7`).
+   - **Sale:** evidencia cuantitativa frente a soluciones analíticas, bibliografía y recursos nativos de Abaqus.
+4. **`F3-E4` — Salidas y documentación (`F3-T9`, `F3-T10`):**
+   - **Entra:** las trazas e historias validadas de `F3-E3`.
+   - **Se hace:** cierra las figuras de `CrackResults` (curva $t(a)$ y trayectoria), el ODB opcional del issue #6 (`F3-T9`) y actualiza la wiki bilingüe, ejemplos y `AGENTS.md` (`F3-T10`).
+   - **Sale:** Fase 3 entregada y documentada.
+
+### Subárbol de dependencias entre tareas (`F3-T1`–`F3-T10`)
+
+```mermaid
+flowchart TD
+    subgraph PRE["Prerrequisitos"]
+        direction LR
+        P["F2-T2 y F2-T3<br/>Geometría y tensiones por tramos"]
+        C["F0-T4<br/>Contorno físico por instancia/etiqueta"]
+        I["F1-T3<br/>Iniciación y energía con signo"]
+    end
+
+    subgraph S1["Etapa F3-E1 · Núcleo y diagnóstico"]
+        direction LR
+        T1["F3-T1<br/>Referencia con grieta"]
+        T2["F3-T2<br/>Estabilidad y referencia J"]
+    end
+
+    subgraph S2["Etapa F3-E2 · Motor de crecimiento"]
+        direction LR
+        T3["F3-T3<br/>Bucle en dirección fija"]
+        T4["F3-T4<br/>Regla de mínima energía (PMTE-SC)"]
+        T8["F3-T8<br/>Dirección de crecimiento"]
+    end
+
+    subgraph S3["Etapa F3-E3 · Validación y comparadores"]
+        direction LR
+        T5m["F3-T5 · Mínimo<br/>Grieta central, viga doble y taladro"]
+        T5c["F3-T5 · Objetivo<br/>Circona con PMTE-SC"]
+        T5d["F3-T5 · Objetivo<br/>Grieta inclinada y curva"]
+        T6["F3-T6<br/>Comparación XFEM-VCCT"]
+        T7["F3-T7<br/>Comparación XFEM cohesivo"]
+    end
+
+    subgraph S4["Etapa F3-E4 · Salidas y documentación"]
+        direction LR
+        T9["F3-T9<br/>Salida de resultados"]
+        T10["F3-T10<br/>Documentación"]
+    end
+
+    P --> T1
+    C --> T1
+    I --> T2
+    T1 --> T3
     T2 --> T3
-    T3 --> T5m["F3-T5 · Mínimo<br/>Grieta central, viga doble y taladro"]
-    T3 --> T4["F3-T4<br/>Regla de mínima energía"]
-    T2 --> T6["F3-T6<br/>Comparación con XFEM-VCCT"]
+    T3 --> T4
+    T3 --> T5m
+    T3 --> T9
+    T2 --> T6
     T3 -.->|"historia para comparar"| T6
-    P --> T8["F3-T8<br/>Dirección de crecimiento"]
+    T6 --> T7
+    P --> T8
     T5m --> T8
-    T4 --> T5c["F3-T5 · Objetivo<br/>Circona con PMTE-SC"]
-    T8 --> T5d["F3-T5 · Objetivo<br/>Grieta inclinada y trayectoria curva"]
-    T6 --> T7["F3-T7<br/>Comparación con XFEM cohesivo"]
-    T3 --> T9["F3-T9<br/>Salida de resultados"]
-    T5m --> T10["F3-T10<br/>Documentación"]
+    T4 --> T5c
+    T8 --> T5d
+    T5m --> T10
     T5c -.-> T10
     T5d -.-> T10
     T6 -.-> T10
+
+    classDef pre fill:#f1f5f9,stroke:#475569,color:#0f172a,stroke-width:1.3px;
+    classDef min fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:1.4px;
+    classDef obj fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:1.4px;
+    classDef amp fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:1.3px;
+
+    class P,C,I pre;
+    class T1,T2,T3,T5m,T9,T10 min;
+    class T4,T5c,T5d,T6,T8 obj;
+    class T7 amp;
 ```
 
 ### F3-T1. Estado de referencia con grieta
