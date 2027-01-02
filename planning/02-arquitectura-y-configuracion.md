@@ -708,7 +708,7 @@ En la arquitectura objetivo, cualquier `sample` nuevo conserva la misma estructu
      2. **🟢 *(nuevo)*** Si `session.attachedToGui` (bandera de Abaqus que vale `True` en interfaz gráfica y `False` en terminal `noGUI`) es `True` y está activo el selector `F2-T13`, abre el desplegable nativo para escoger `.inp` o usar `"Ejemplo 2 (por defecto)"`.
      3. Fija las propiedades del material: `sigmac` (resistencia crítica a tracción $\sigma_c$), `Gc1` (tenacidad en modo I, $G_{c1}$) y, **🟢 *(nuevo)*** en modo mixto (Fase 2), `tauc` (resistencia a cortante) y `Gc2` (tenacidad en modo II).
      4. Fija los parámetros geométricos o límites de búsqueda: coordenadas fijas en caso directo, `L_min` / `L_max` en 1D, o **🟢 *(nuevo)*** tuplas de ángulos/posiciones en Fase 2.
-     5. **🟢 *(nuevo)*** Define las banderas de sobrescritura que quiera activar el usuario, como `optimizer = 'crossing'` (estrategia de optimización elegida).
+     5. **🟢 *(nuevo)*** Define las banderas de sobrescritura que quiera activar el usuario, como `optimizer = 'crossing'` (estrategia de optimización elegida) o `plot_criteria_curves = True` (para dibujar también $t_{SC}(L)$ y $t_{EC}(L)$ frente a $L$).
 
 2. **`2A.2` Comprobación de `src/` e importaciones · ⚪ `[SIN CAMBIOS]`**
    - **Entra:** `inpFilePath` (directorio de trabajo en `samples/<ejemplo>/`).
@@ -807,10 +807,11 @@ flowchart TD
 L_min = 1.0e-1
 L_max = 5.0
 optimizer = 'crossing'            # see src/modConfig.py
+plot_criteria_curves = True       # export t_SC(L), t_EC(L) and t_CC(L) vs L (criteria-vs-length.png)
 ##############################################################################
 from src.modConfig import FFMConfig
 
-config = FFMConfig(OPTIMIZER=optimizer)
+config = FFMConfig(OPTIMIZER=optimizer, PLOT_CRITERIA_CURVES=plot_criteria_curves)
 FFM.ensure_uncracked_job(model_1, config)     # solves or validates the uncracked job; no cracked job
 profile = FFM.stress_profile(model_1, (1.0, 0.0, 0.0), (1.0 + L_max, 0.0, 0.0), config)
 
@@ -826,7 +827,8 @@ def objective(L):
 result = modOpt.minimize_cc(objective, (L_min, L_max), config, stress_profile=profile,
                             trace_path=os.path.join(outRoute, 'ffm-trace.json'),
                             on_best=lambda evaluation: results.save())   # keeps the ODB of the best evaluation
-results.show(result.lengths(), result.factors(), best=(result.x, result.factor))
+results.show(result.lengths(), result.factors(), best=(result.x, result.factor),
+             result=result, stress_profile=profile, config=config)
 ```
 
 Sin argumentos, `FFMConfig()` devuelve los valores del script de configuración. La función objetivo ya no llama a `save_if_best`: cuál es la mejor evaluación lo decide `minimize_cc`, que avisa por `on_best`, y el ejemplo guarda entonces el ODB (apartado «Visualización»).
@@ -933,6 +935,9 @@ EVALUATION_TRACE = True           # keep every evaluation; written to the trace_
 # ---------------------------------------------------------------- Stress criterion
 PATH_POINTS = 100                 # sampling points of the stress path
 
+# ---------------------------------------------------------------- Visualization
+PLOT_CRITERIA_CURVES = False      # export t_SC(L), t_EC(L) and t_CC(L) vs L when True
+
 # (sections added by later phases: energy, growth, path generator)
 
 _CHOICES = {
@@ -951,7 +956,7 @@ _NUMBERS = {
     'RANDOM_SEED': ('int', 0, True, None, True),
     'PATH_POINTS': ('int', 2, True, None, False),
 }
-_BOOLEANS = ('CROSSING_CERTIFY', 'EVALUATION_CACHE', 'EVALUATION_TRACE')
+_BOOLEANS = ('CROSSING_CERTIFY', 'EVALUATION_CACHE', 'EVALUATION_TRACE', 'PLOT_CRITERIA_CURVES')
 # The flags are exactly the names that have a validation rule.
 _NAMES = tuple(sorted(list(_CHOICES) + list(_NUMBERS) + list(_BOOLEANS)))
 
@@ -1042,6 +1047,7 @@ Sólo las de la Fase 1 y `PATH_POINTS` se implementan al principio. Las demás s
 | `RANDOM_SEED` | entero o `None` | `None` | 1 | Reproducibilidad de las estrategias aleatorias |
 | `EVALUATION_CACHE` | booleano | `True` | 1 | No repetir candidatos ya resueltos |
 | `EVALUATION_TRACE` | booleano | `True` | 1 | Conservar cada evaluación y escribirla en el archivo que reciba `minimize_cc` |
+| `PLOT_CRITERIA_CURVES` | booleano | `False` | 1 | Si es `True`, `modVisualization.py` exporta también la gráfica de ambos criterios $t_{SC}(L)$ y $t_{EC}(L)$ junto con $t_{CC}(L)$ frente a $L$ (`criteria-vs-length.png`) sin lanzar análisis extra |
 | `PATH_POINTS` | entero | 100 | 1–2 | Puntos de muestreo de tensiones |
 | `STRESS_CRITERION` | `'point'`, `'average'`, `'quadratic'` | `'point'` | 2 | Variante del criterio tensional |
 | `ENERGY_CHECK` | booleano | `False` | 2 | Comprobación cruzada de la energía |
@@ -1611,12 +1617,12 @@ flowchart TD
      2. En llamadas directas a `save_if_best(factor)` (compatibilidad con el Ejemplo 1), **🟢 *(nuevo)*** rechaza además `inf`/`nan` antes de copiar.
 
 4. **`2H.4` Punto de entrada `results.show(..., best=...)` · 🟠 `[AMPLIADO]`**
-   - **Entra:** `result.lengths()` (lista de longitudes/parámetros), `result.factors()` (lista de factores $t_{CC}$, o **🟢 *(nuevo)*** una traza `ffm-trace.json`), **🟢 *(nuevo)*** `best=(result.x, result.factor)` (par ganador devuelto por `minimize_cc`) y `crack.odb`.
-   - **Se define / calcula:** coordina la generación de mapas de campo (`2H.5`) y las gráficas de búsqueda/crecimiento (`2H.6`) **🟢 *(nuevo)*** según la fase ejecutada.
+   - **Entra:** `result.lengths()` (lista de longitudes/parámetros), `result.factors()` (lista de factores $t_{CC}$, o **🟢 *(nuevo)*** una traza `ffm-trace.json`), **🟢 *(nuevo)*** `best=(result.x, result.factor)` (par ganador devuelto por `minimize_cc`), **🟢 *(nuevo)*** `result` / `stress_profile` / `config` (para activar la gráfica de ambos criterios cuando `PLOT_CRITERIA_CURVES=True`) y `crack.odb`.
+   - **Se define / calcula:** coordina la generación de mapas de campo (`2H.5`) y las gráficas de búsqueda, curvas de criterios $t_{SC}(L)$/$t_{EC}(L)$ y crecimiento (`2H.6`) **🟢 *(nuevo)*** según la configuración y la fase ejecutada.
    - **Sale:** la sesión de visualización lista y las imágenes exportadas en `compFiles/visualization/`.
-   - **Qué ocurre en detalle:** mantiene compatibilidad con `results.show()` y `results.show(x_train, y_train)` actuales, **🟢 *(nuevo)*** añadiendo el parámetro opcional `best` para distinguir la candidata devuelta del menor valor observado cuando haya margen de ruido.
+   - **Qué ocurre en detalle:** mantiene compatibilidad con `results.show()` y `results.show(x_train, y_train)` actuales, **🟢 *(nuevo)*** añadiendo el parámetro opcional `best` y el trazado opcional de las dos ramas $t_{SC}(L)$ y $t_{EC}(L)$ frente a $L$ cuando el ejemplo o la configuración lo pidan (`PLOT_CRITERIA_CURVES=True`).
    - **Paso a paso interno:**
-     1. Comprueba los argumentos recibidos: si hay longitudes/factores (o **🟢 *(nuevo)*** ruta de traza), llama al trazador de gráficas (`2H.6`) destacando `best` si se proporcionó.
+     1. Comprueba los argumentos recibidos: si hay longitudes/factores (o **🟢 *(nuevo)*** `result` / ruta de traza), llama al trazador de gráficas (`2H.6`) destacando `best` si se proporcionó y, **🟢 *(nuevo)*** si `config.PLOT_CRITERIA_CURVES` es `True`, genera además `criteria-vs-length.png`.
      2. Si `self.snapshot_ready` es `True`, llama al visualizador de ODB (`2H.5`) sobre `self.odb_path`.
 
 5. **`2H.5` Mapas de campo configurables · 🟠 `[AMPLIADO]`**
@@ -1628,14 +1634,15 @@ flowchart TD
      1. Abre `self.odb_path` en modo sólo lectura, **🟢 *(nuevo)*** configura el sistema local alineado con la grieta (o selecciona `S22` si es horizontal) y exporta el contorno sobre la malla sin deformar.
      2. Aplica `deformationScaling=UNIFORM` con el `uniformScaleFactor` configurado (**🟢 *(nuevo)*** ajustable en lugar de fijo a `150.0`), exporta el contorno deformado y cierra el ODB si `not session.attachedToGui`.
 
-6. **`2H.6` Gráficas de búsqueda, crecimiento y trayectoria · 🟠 `[AMPLIADO]`**
-   - **Entra:** los puntos evaluados en 1D/2D (`lengths`, `factors`, **🟢 *(nuevo)*** `best`), **🟢 *(nuevo)*** la historia de episodios de `modGrowth` (`history`) o **🟢 *(nuevo)*** la polilínea $\Gamma(s)$ de `modPhaseField`.
-   - **Se define / calcula:** genera la curva 1D (marcando `best` **🟢 *(nuevo)***), **🟢 *(nuevo)*** mapas o cortes 2D en búsquedas multiparámetro (Fase 2), la curva carga–longitud (Fase 3) y la trayectoria superpuesta al modelo (Fase 4).
-   - **Sale:** los gráficos PNG correspondientes en `compFiles/visualization/`.
-   - **Qué ocurre en detalle:** extiende `modVisualization.py` de forma progresiva en cada fase para que las figuras de la memoria salgan directamente del mismo flujo reproducible.
+6. **`2H.6` Gráficas de búsqueda, curvas de criterios ($t_{SC}, t_{EC}$ vs $L$), crecimiento y trayectoria · 🟠 `[AMPLIADO]`**
+   - **Entra:** los puntos evaluados en 1D/2D (`lengths`, `factors`, **🟢 *(nuevo)*** `best`, **🟢 *(nuevo)*** `result.evaluations` con `t_sc` y `t_ec`, `stress_profile` y `config.PLOT_CRITERIA_CURVES`), **🟢 *(nuevo)*** la historia de episodios de `modGrowth` (`history`) o **🟢 *(nuevo)*** la polilínea $\Gamma(s)$ de `modPhaseField`.
+   - **Se define / calcula:** genera la curva 1D de $t_{CC}(L)$ (`length-optimization.png`, marcando `best` **🟢 *(nuevo)***); **🟢 *(nuevo)*** si `PLOT_CRITERIA_CURVES=True` (en `FFMConfig` o pedido en el ejemplo), construye además la gráfica XY nativa de Abaqus **`criteria-vs-length.png`** con **ambos factores $t_{SC}(L)$ y $t_{EC}(L)$ frente a $L$** (curva continua de $t_{SC}$ desde `stress_profile` si existe + puntos evaluados de $t_{SC}$, $t_{EC}$ y $t_{CC}$, destacando el cruce/ganador); y en fases posteriores, **🟢 *(nuevo)*** mapas o cortes 2D (Fase 2), historia carga–longitud (Fase 3) y trayectoria sobre el modelo (Fase 4).
+   - **Sale:** los gráficos PNG correspondientes en `compFiles/visualization/` (`length-optimization.png`, opcionalmente `criteria-vs-length.png`, y figuras de Fases 2–4).
+   - **Qué ocurre en detalle:** **🟢 *(nuevo)*** dibujar $t_{SC}(L)$ y $t_{EC}(L)$ frente a $L$ no consume ningún análisis adicional en Abaqus (todos los datos ya están en `OptimizationResult`, `ffm-trace.json` y `stress_profile`), usa únicamente objetos `XYData` nativos de Abaqus/CAE (sin `matplotlib` ni dependencias externas) y permite comprobar visualmente de un vistazo si el mínimo se alcanzó en el cruce o en un valle energético.
    - **Paso a paso interno:**
-     1. Descarta valores no finitos para construir la curva 1D (**🟢 *(nuevo)*** o mapas/cortes 2D) y coloca el marcador rojo sobre `best` (**🟢 *(nuevo)*** el ganador real devuelto por `minimize_cc`).
-     2. **🟢 *(nuevo)*** Si hay historia de `modGrowth` o polilínea $\Gamma(s)$, exporta adicionalmente la gráfica carga–longitud o la vista con la trayectoria superpuesta.
+     1. Descarta valores no finitos para construir la curva 1D (`length-optimization.png`, **🟢 *(nuevo)*** o mapas/cortes 2D) y coloca el marcador rojo sobre `best` (**🟢 *(nuevo)*** el ganador real devuelto por `minimize_cc`).
+     2. **🟢 *(nuevo)*** Si `config.PLOT_CRITERIA_CURVES` es `True` (o se solicita en `show`), extrae los pares finitos `(L, t_SC)`, `(L, t_EC)` y `(L, t_CC)` de `result` / `ffm-trace.json` (más el perfil continuo $t_{SC}(L)$ si se pasó `stress_profile`), crea el gráfico XY **FFM criteria vs crack length** y exporta `compFiles/visualization/criteria-vs-length.png`.
+     3. **🟢 *(nuevo)*** Si hay historia de `modGrowth` o polilínea $\Gamma(s)$, exporta adicionalmente la gráfica carga–longitud o la vista con la trayectoria superpuesta.
 
 7. **`2H.7` Repetición sin Abaqus (*replay*) · 🟢 `[NUEVO]`**
    - **Entra:** un archivo `ffm-trace.json` grabado previamente.
@@ -1653,7 +1660,7 @@ flowchart TD
     H2 --> H3["2H.3 results.save()"]
     H3 --> H4["2H.4 results.show(..., best=...)"]
     H4 --> H5["2H.5 Mapas de campo configurables"]
-    H4 --> H6["2H.6 Gráficas 1D/2D, crecimiento y trayectoria"]
+    H4 --> H6["2H.6 Gráficas t_CC, t_SC/t_EC vs L, crecimiento y trayectoria"]
     H1 --> H7["2H.7 Replay sin Abaqus"]
 
     classDef nuevo fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
@@ -1730,7 +1737,7 @@ Lo que `modVisualization.py` tiene fijo hoy, y qué fase lo amplía:
 | Componente `S22` del sistema global | Sólo es la tensión normal a la grieta si ésta es horizontal | Fase 2: componente normal al tramo, con la misma transformación que usa la extracción de tensiones |
 | Escala de la deformada, 150 | Elegida para el desplazamiento del ejemplo | Fase 2: argumento con ese valor por defecto |
 | Nombre del ODB, `<archivo>-EC-with.odb` | Supone un único análisis con grieta por carpeta | Fase 3: el nombre del job es un dato. Ver «Jobs y archivos de trabajo» |
-| Gráfica de longitud frente a factor | Una sola variable | Fase 2: dos parámetros, como mapa o como cortes. Fase 3: historia carga–longitud. Fase 4: trayectoria sobre el modelo |
+| Gráfica de longitud frente a factor | Una sola variable y sólo muestra $t_{CC}(L)$ | Fase 1: bandera opcional `PLOT_CRITERIA_CURVES` para exportar también **ambos criterios $t_{SC}(L)$ y $t_{EC}(L)$ junto con $t_{CC}(L)$ frente a $L$** (`criteria-vs-length.png`, sin análisis extra). Fase 2: dos parámetros, como mapa o como cortes. Fase 3: historia carga–longitud. Fase 4: trayectoria sobre el modelo |
 ---
 
 ### Subesquema 2I [OBJETIVO] — Complemento opcional (Fase 4 diferida): `src/modPhaseField.py`
@@ -1846,7 +1853,7 @@ La regla 3 de `AGENTS.md` obliga a consultar antes de cambiar lógica que afecte
 | Lectura de resultados: `dataDouble` en `NFORC`, ODB en sólo lectura y cierre garantizado | `Compute_crit_factor_FFM` y sus funciones de extracción | **Sí** |
 | Comprobar que los dos análisis terminaron bien antes de leerlos | `Compute_crit_factor_FFM` | **Sí** |
 | Energía liberada con signo: sin valor absoluto, factor infinito si no se distingue de cero y error si es claramente negativa (F1-T3) | `Compute_crit_factor_FFM`. Cambia el resultado sólo en casos que hoy pasan inadvertidos | **Sí** |
-| En `CrackResults`: método que guarda sin comparar, `save_if_best` sin factores no numéricos y `show` con el punto devuelto como dato opcional (F1-T3) | `modVisualization.py`. Los dos ejemplos siguen funcionando igual | No. Es un módulo propio de este trabajo |
+| En `CrackResults`: método que guarda sin comparar, `save_if_best` sin factores no numéricos, `show` con `best` opcional y gráfica configurable de $t_{SC}(L)$ y $t_{EC}(L)$ frente a $L$ (`PLOT_CRITERIA_CURVES`, F1-T3) | `modVisualization.py`. Los dos ejemplos siguen funcionando igual | No. Es un módulo propio de este trabajo |
 | Ampliar `FFM_Crack` a varios segmentos | Ambos ejemplos, `generate_crack`, `evaluate_DE`, pruebas | **Sí** |
 | Añadir `modCrackGeometry.py` | Nada existente | No |
 | Añadir `modCriteria.py` y delegar desde `Compute_crit_factor_FFM` | Función central; criterios intercambiables | **Sí** (al delegar desde el núcleo) |

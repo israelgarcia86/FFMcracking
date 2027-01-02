@@ -38,33 +38,40 @@ Hay seis ejes independientes. La columna de casos verificados describe lo compro
 | **El material** | Homogéneo e isótropo | Interfases y capas con propiedades propias |
 | **La dimensión** | 2D | 3D como estudio de viabilidad |
 
+Para organizar la generalización sin mezclar dependencias, el alcance se divide en **tres bloques progresivos** (cada uno se apoya en el anterior):
+
+1. **Bloque Mínimo (base obligatoria):** endurecer el núcleo 2D (`F2-T1`), introducir grietas de varios tramos + tensiones rotadas (`F2-T2`/`F2-T3`), optimizar inicio/ángulo/longitud con `'nested'` (`F2-T4`) y validar en una entalla en V (`F2-T7-M`).
+2. **Bloque Objetivo (amplitud de modelos y usabilidad):** añadir criterios tensionales intercambiables (`F2-T5`), comparar 1 grieta frente a 2 simétricas (`F2-T6`), reproducir placas de PMMA (`F2-T7-O`) y ofrecer el menú selector de `.inp` en GUI (`F2-T13`).
+3. **Bloque Ampliación (opcional según tiempo):** mixticidad energética (`F2-T8`), carga no proporcional/residual (`F2-T9`), interfases 2D (`F2-T10`) y estudio de viabilidad 3D (`F2-T11`).
+
 ```mermaid
-flowchart LR
-    subgraph N1["Mínimo"]
-        A1["Núcleo robusto"]
-        A4["Grieta de varios tramos"]
-        A2["Inicio, ángulo y longitud"]
-        A3["Entalla en V"]
+flowchart TD
+    subgraph N1["Nivel Mínimo (base generalizable)"]
+        A1["Núcleo robusto 2D (F2-T1)"]:::min
+        A4["Grieta multi-tramo y tensiones rotadas (F2-T2, T3)"]:::min
+        A2["Familias y optimización 'nested' (F2-T4)"]:::min
+        A3["Validación entalla en V (F2-T7-M)"]:::min
+        A1 --> A4 --> A2 --> A3
     end
-    subgraph N2["Objetivo"]
-        B2["Criterios intercambiables"]
-        B3["Una o dos grietas"]
-        B4["Datos de PMMA"]
+
+    subgraph N2["Nivel Objetivo"]
+        B2["Criterios intercambiables (F2-T5)"]:::obj
+        B3["Competencia 1 vs. 2 grietas (F2-T6)"]:::obj
+        B4["Casos Objetivo y PMMA (F2-T7-O)"]:::obj
+        B5["Menú selector .inp en GUI (F2-T13)"]:::obj
     end
-    subgraph N3["Ampliación"]
-        C1["Mixticidad en la energía"]
-        C2["Tensiones residuales"]
-        C3["Interfases"]
-        C4["Viabilidad 3D"]
+
+    subgraph N3["Ampliaciones opcionales"]
+        C1["Mixticidad (F2-T8) · Carga no prop. (F2-T9)"]:::amp
+        C2["Interfases 2D (F2-T10) · Viabilidad 3D (F2-T11)"]:::amp
     end
-    A1 --> A4 --> A2 --> A3
-    A1 --> B2
-    A1 --> B3
-    A1 --> B4
-    B2 --> C1
-    A1 --> C2
-    A4 --> C3
-    A1 --> C4
+
+    N1 --> N2
+    N2 --> N3
+
+    classDef min fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+    classDef obj fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
+    classDef amp fill:#f1f5f9,stroke:#64748b,stroke-width:2px,color:#334155
 ```
 
 ## 3. Conceptos por tipo de concentrador
@@ -171,7 +178,25 @@ Los límites de grieta muy corta y grieta muy larga sirven como comprobación de
 
 El ejemplo actual modela media placa con simetría en $x=0$. La grieta candidata no está sobre el plano de simetría, así que el modelo representa **dos grietas simétricas**. Energía y longitud se duplican a la vez y el factor no cambia. La hipótesis de dos grietas queda impuesta sin haberla comparado con la de una; para esta carga es además la que la literatura da como de menor carga.
 
-**Qué exige al código.** Poder evaluar las dos topologías en un modelo completo, y dejar escrito en el resultado qué topología supone cada modelo.
+#### Cómo se calcula y optimiza con varias grietas (un único evento vs. competencia de topologías)
+
+Con varias grietas hay que distinguir siempre **dos conceptos** que no deben confundirse:
+
+1. **Un evento simultáneo con $N$ grietas produce UN ÚNICO factor crítico $t_{CC}$ (nunca se suman energías aisladas):**
+   Cuando probamos que nazcan dos grietas a la vez ($\Gamma_1$ y $\Gamma_2$), **ambas se insertan simultáneamente en el mismo modelo de Abaqus**:
+   - **Criterio tensional ($t_{SC}$):** exige superar $\sigma_c$ en **todos** los puntos de $\Gamma_1 \cup \Gamma_2$ a la vez:
+     $$t_{SC}(\mathbf{x}) = \frac{\sigma_c}{\min_{x \in \Gamma_1 \cup \Gamma_2}\sigma_{nn}(x)}$$
+     *(sigue saliendo gratis de la única simulación sin grieta).*
+   - **Criterio energético ($t_{EC}$):** $RE_{\text{total}}(\mathbf{x})$ sale de **un solo teorema de Betti** entre la pieza intacta y la pieza **con las dos grietas abiertas simultáneamente** (así incluye toda su interacción elástica de refuerzo o apantallamiento), y la energía disipada paga la superficie nueva de **todas** las grietas: $DE_{\text{total}}(\mathbf{x}) = G_c B \sum_k l_k$, dando un único $t_{EC}(\mathbf{x}) = \sqrt{DE_{\text{total}} / RE_{\text{total}}}$ y un único $t_{CC}(\mathbf{x}) = \max(t_{SC}, t_{EC})$.
+2. **Lo que SÍ se calcula por separado y se compara al final son las topologías competidoras:**
+   Se optimiza por separado la **Topología A** («nace 1 sola grieta» $\to t_c^{(A)}$) y la **Topología B** («nacen 2 grietas simultáneas» $\to t_c^{(B)}$). La predicción física es la que rompe primero al subir la carga: $\min\!\big(t_c^{(A)}, t_c^{(B)}\big)$.
+3. **Qué contiene el vector de diseño $\mathbf{x}$ cuando no hay una única longitud $l$:**
+   - **Caso 1 — Varias grietas simétricas ($l_1 = l_2 = l$, cubierto en `F2-T6`):** sigue habiendo **1 sola incógnita de longitud $l$** (o $(\theta, l)$ en 2D). Se optimiza directamente con `'crossing'` (1D) o `'nested'` (2D), simplemente insertando el par de grietas a la vez en Abaqus y pagando $DE = 2\,G_c B l$.
+   - **Caso 2 — Varias grietas independientes $\mathbf{x} = (l_1, l_2)$:** las dos curvas 1D pasan a ser **dos superficies 2D** sobre el plano $(l_1, l_2)$, donde $t_{SC}(l_1, l_2) = \max\big(t_{SC}^{(1)}(l_1),\, t_{SC}^{(2)}(l_2)\big)$ sigue siendo gratis y no decreciente en cada variable. El mínimo de $\max(t_{SC}, t_{EC})$ se busca con el **mismo esquema anidado `'nested'`** (bucle exterior en $l_1$ + `'crossing'` interior en $l_2$), comparando siempre además con las fronteras $l_1 = 0$ y $l_2 = 0$ (las topologías de 1 sola grieta). Para $\ge 3$ longitudes independientes simultáneas se recurriría a la ampliación futura `'bayesian_composite'`.
+
+![Generalización a varias grietas (Fase 2): competencia de topologías y búsqueda en 2D](figuras/esquema-fase2-varias-grietas.png)
+
+**Qué exige al código.** Poder evaluar varias grietas simultáneas en un modelo completo con nombres XFEM únicos, comparar topologías distintas en igualdad de condiciones y dejar registrado `CRACKS_PER_MODEL` y la topología en el resultado.
 
 ## 5. Variantes del criterio tensional
 
@@ -193,7 +218,7 @@ Para $\lambda=0.73$ la longitud es 1.9 veces mayor y la carga un 13.5 % menor ([
 | Criterio | $t_{SC}$ no decrece | Estrategia `'crossing'` | Poda | Recorte del intervalo |
 |---|---|---|---|---|
 | Puntual y combinado | Siempre | Aplicable | Por un solo punto (o cota que no mejora al mejor candidato) | Hasta donde deje de existir factor finito; en el combinado no basta comprobar los nodos muestreados: hay que interpolar las componentes y minimizar también en el interior de cada tramo separando los cambios de signo de $\sigma_{nn}$ (con $\sigma_{nn}=0.1\sigma_c$ y $\sigma_{nt}/\tau_c$ lineal de $+1$ a $-1$, $t_{SC}\approx0.995$ en extremos y $10$ en el punto medio) |
-| Promediado | No garantizado. Se comprueba sobre el perfil | Sólo si el perfil calculado no decrece. Si decrece, se usa otra estrategia | Con el mínimo de $t_{SC}$ a la derecha, como filtro | No se recorta en el primer punto en que la media deja de ser positiva: si el perfil no es monótono, puede volver a serlo más adelante. Ahí el factor es infinito y se sigue. Sólo se recorta el tramo final en el que ya no vuelve a ser positiva |
+| Promediado | No garantizado. Se comprueba sobre el perfil | Si el perfil no decrece, `'crossing'` usa su **modo monótono** (poda exacta + Brent); si decrece, conmuta automáticamente a su **modo no monótono determinista** (barrido completo + valles por sección áurea/Brent, con `'bayesian'` sólo como respaldo por presupuesto) | Con el mínimo de $t_{SC}$ a la derecha, como filtro barato | No se recorta en el primer punto en que la media deja de ser positiva: si el perfil no es monótono, puede volver a serlo más adelante. Ahí el factor es infinito y se sigue. Sólo se recorta el tramo final en el que ya no vuelve a ser positiva |
 
 En los concentradores habituales la tensión decae al alejarse de la raíz, la media también, y el perfil promediado no decrece. La comprobación está para los casos en que no es así. Con el promediado, además, comparar el factor en los puntos leídos no prueba que no decrezca entre dos de ellos: la derivada de la media, $(\sigma-\bar\sigma)/l$, puede cambiar de signo dentro de un tramo.
 
@@ -320,22 +345,218 @@ Las cuatro primeras son los defectos que corregía el commit retirado `66ec51b` 
 
 ## 9. Diseño
 
-### 9.1 Piezas
+### 9.1 Piezas (árbol principal y subárboles de evaluación generalizada)
+
+Para mantener el diseño igual de limpio que en [02](02-arquitectura-y-configuracion.md) y [03](03-fase1-optimizacion.md), el ciclo de evaluación generalizada de la Fase 2 se estructura en un **árbol principal de 6 bloques (`G1` a `G6`)** y en **3 subárboles dedicados** (`G2`, `G3`, `G4`) en el orden exacto en que se ejecutan.
+
+#### Paso a paso bloque a bloque (Árbol principal · bloques `G1` a `G6`)
+
+1. **`G1` Vector de parámetros de diseño `x`**
+   - **Entra:** la candidata numérica `x` propuesta por el optimizador (`L` en 1D, `(\theta, L)` o `(s, L)` en 2D, `(l_1, l_2)` en dos grietas independientes).
+   - **Se define / calcula:** valida dimensión y límites frente a `bounds` y `CrackFamily`.
+   - **Sale:** el vector validado `x` hacia `G2` (y sirve como base de la clave física completa de la caché).
+   - **Qué ocurre en detalle:** gracias a esta entrada puramente numérica, el optimizador nunca contiene código geométrico específico de taladros, entallas o polilíneas.
+
+2. **`G2` Construcción geométrica de la grieta (`modCrackGeometry` + `FFM_Crack` · detalle en Subárbol `G2`)**
+   - **Entra:** `x` y la instancia de `CrackFamily` configurada para el problema (rayo desde punto, rayo desde contorno, par simétrico o polilínea).
+   - **Se define / calcula:** traduce `x` a listas explícitas de segmentos `(p1, p2, seg_type)` separadas en `consolidated` (tramos previos ya abiertos) y `candidates` (tramos nuevos a evaluar), validando que no haya segmentos nulos ni retrocesos.
+   - **Sale:** el objeto `FFM_Crack` hacia la rama tensional (`G3`) y hacia la rama energética (`G4`).
+   - **Qué ocurre en detalle:** un mismo `FFM_Crack` representa indistintamente una recta inclinada, una polilínea de varios tramos, una grieta interior de dos puntas o varias grietas simultáneas.
+
+3. **`G3` Rama tensional general (`FFMcracking` + `modCriteria` · detalle en Subárbol `G3`)**
+   - **Entra:** `FFM_Crack` (tramos `candidates`), el ODB del estado de referencia (sin grieta en Fase 2) y `config.STRESS_CRITERION`.
+   - **Se define / calcula:** extrae las componentes globales cartesianas `S11`, `S22`, `S12` tramo a tramo, las rota con `numpy` a la normal y tangente locales $(\sigma_{nn}, \sigma_{nt})$, mide la longitud interior dentro del material y evalúa la variante elegida (`'point'`, `'average'` o `'quadratic'`).
+   - **Sale:** el factor tensional $t_{SC}(\mathbf{x})$ (y la longitud real dentro del material para `G4`) hacia `G5`.
+   - **Qué ocurre en detalle:** en los casos en que `stress_profile` ya se precalculó para ese camino/ángulo, `G3` se evalúa en memoria sin reabrir Abaqus y sirve además como filtro gratuito antes de entrar en `G4`.
+
+4. **`G4` Rama energética general (`FFMcracking` + Abaqus + `modCriteria` · detalle en Subárbol `G4`)**
+   - **Entra:** `FFM_Crack` (`consolidated + candidates`), el modelo de entrada, el espesor real $B$ y los datos del contorno del estado de referencia.
+   - **Se define / calcula:** inserta todos los segmentos XFEM simultáneamente con nombres únicos, ejecuta Abaqus verificando `.sta`, calcula $RE$ con signo mediante Betti por `(instancia, etiqueta)` (excluyendo instancias auxiliares) y calcula $DE = \int G_c B\,ds$ únicamente sobre `candidates` dentro del material.
+   - **Sale:** el factor energético $t_{EC}(\mathbf{x})$ y el diccionario `details` (`RE`, `DE`, longitud interior, `ALLSE`/`ALLAE`) hacia `G5`.
+   - **Qué ocurre en detalle:** concentra todo el coste de Abaqus; por eso cualquier candidata ya descartada por `G3` (filtro de $t_{SC}$) o ya presente en la caché física nunca llega a ejecutar `G4`.
+
+5. **`G5` Acoplamiento de criterios (`modCriteria`)**
+   - **Entra:** $t_{SC}(\mathbf{x})$ (de `G3`) y $t_{EC}(\mathbf{x})$ (de `G4`).
+   - **Se define / calcula:** bajo carga proporcional calcula $t_{CC}(\mathbf{x}) = \max(t_{SC}(\mathbf{x}),\, t_{EC}(\mathbf{x}))$ (en la ampliación de carga no proporcional `F2-T9`, toma la menor carga de la intersección de los intervalos tensional y energético).
+   - **Sale:** la evaluación completa (`[t_CC, t_SC, t_EC]`, `details`) hacia `G6`.
+   - **Qué ocurre en detalle:** entrega exactamente el mismo contrato de datos que en la Fase 1, manteniendo compatibilidad total con `CachedObjective`, `ffm-trace.json` y `CrackResults`.
+
+6. **`G6` Motor de optimización (`minimize_cc`: `'crossing'` en 1D / `'nested'` en 2D)**
+   - **Entra:** la evaluación devuelta por `G5` y el presupuesto global `MAX_EVALUATIONS`.
+   - **Se define / calcula:** actualiza la caché física completa, la traza y el mejor ODB (`on_best`), decide si continuar refinando y propone el siguiente vector candidato `x` (en 2D mediante el bucle exterior/interior `'nested'`, detallado en `§9.3`).
+   - **Sale:** un nuevo candidato `x` de vuelta a `G1`, o el `OptimizationResult` definitivo al converger o agotar el presupuesto.
+   - **Qué ocurre en detalle:** cierra el bucle de forma idéntica para cualquier geometría o topología de grietas.
+
+#### Diagrama principal (Evaluación generalizada · Fase 2)
 
 ```mermaid
 flowchart TD
-    X["Vector de parámetros x<br/>(s, θ, l, ...)"] --> F["Familia de grietas<br/>modCrackGeometry"]
-    F -->|"segmentos"| G["FFM_Crack<br/>tramo consolidado + tramo candidato"]
-    G --> P["Camino: puntos, longitud de arco,<br/>normal local"]
-    P --> S["Tensiones del estado de referencia<br/>rotadas a cada normal"]
-    S --> CS["Criterio tensional<br/>modCriteria: puntual, promediado, combinado"]
-    G --> W["Grieta XFEM de varios tramos"]
-    W --> E["Energía liberada (Betti)<br/>y, si se pide, reparto en modos"]
-    E --> CE["Criterio energético<br/>modCriteria: Gc constante o dependiente del modo"]
-    CS --> M["t_CC = max (carga proporcional)"]
-    CE --> M
-    M --> O["Optimizador (Fase 1)"]
-    O -->|"nuevo x"| X
+    G1["G1. Vector de parámetros x"]:::prep
+    G2["G2. Geometría de grieta<br/>(Subárbol G2)"]:::geom
+    G3["G3. Rama tensional general<br/>(Subárbol G3)"]:::stress
+    G4["G4. Rama energética XFEM + Betti<br/>(Subárbol G4)"]:::energy
+    G5["G5. Acoplamiento t_CC = max(t_SC, t_EC)"]:::crit
+    G6["G6. Optimizador minimize_cc<br/>('crossing' 1D / 'nested' 2D)"]:::opt
+
+    G1 --> G2
+    G2 --> G3
+    G2 --> G4
+    G3 --> G5
+    G4 --> G5
+    G5 --> G6
+    G6 -->|"nuevo x"| G1
+
+    classDef prep fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
+    classDef geom fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+    classDef stress fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+    classDef energy fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
+    classDef crit fill:#f3e8ff,stroke:#9333ea,stroke-width:2px,color:#581c87
+    classDef opt fill:#f1f5f9,stroke:#64748b,stroke-width:2px,color:#334155
+```
+
+---
+
+#### Subárbol G2 — Geometría y familias (`modCrackGeometry` + `FFM_Crack`)
+
+##### Paso a paso bloque a bloque (`G2.1` a `G2.3`)
+
+1. **`G2.1` Traducción en `CrackFamily`**
+   - **Entra:** el vector `x` y el tipo de familia (recta desde punto, recta desde contorno, par simétrico, polilínea).
+   - **Se define / calcula:** calcula los vértices 3D de todos los segmentos de la candidata y devuelve los límites dependientes `[l_min(ext), l_max(ext)]` y tipos de parámetro (`'angle'`, `'position'`, `'length'`).
+   - **Sale:** la lista de tramos candidatos `(p1, p2, seg_type)` hacia `G2.2`.
+   - **Qué ocurre en detalle:** permite que un par simétrico genere dos ramas simultáneas y que una polilínea genere $k$ segmentos consecutivos sin cambiar nada aguas abajo.
+   - **Paso a paso interno:**
+     1. Desempaqueta `x` según el esquema de la familia (p. ej. `(theta, L)` o `(s, L)`).
+     2. Construye la lista ordenada de tuplas `(p1, p2, 'line')`.
+
+2. **`G2.2` Validación geométrica del camino**
+   - **Entra:** los tramos candidatos y los posibles tramos consolidados.
+   - **Se define / calcula:** rechaza segmentos de longitud nula, tipos de segmento desconocidos, solapes o retrocesos que harían ambigua la superficie nueva.
+   - **Sale:** listas validadas `consolidated` y `candidates` hacia `G2.3`.
+   - **Qué ocurre en detalle:** evita divisiones por cero al calcular tangentes/normales o longitudes negativas en `evaluate_DE`.
+   - **Paso a paso interno:**
+     1. Verifica que `||p2 - p1|| > 0` y que `seg_type` sea un tipo admitido.
+     2. Comprueba que no existan retrocesos ni solapes con `consolidated`.
+
+3. **`G2.3` Instanciación de `FFM_Crack`**
+   - **Entra:** `consolidated` y `candidates`.
+   - **Se define / calcula:** crea el contenedor inmutable `FFM_Crack(consolidated=..., candidates=...)` con sus métodos `all_segments()`, `candidate_length()` y `consolidate()`.
+   - **Sale:** `FFM_Crack` hacia `G3` y `G4`.
+   - **Qué ocurre en detalle:** mantiene compatibilidad total con `FFM_Crack([p1, p2])` de los Ejemplos 1 y 2.
+   - **Paso a paso interno:**
+     1. Construye `FFM_Crack` copiando las listas (sin valores por defecto mutables).
+
+##### Diagrama (Subárbol `G2`)
+
+```mermaid
+flowchart TD
+    G21["G2.1 CrackFamily traduce x a tramos"]:::geom
+    G22["G2.2 Validación geométrica (sin nulos/retrocesos)"]:::geom
+    G23["G2.3 FFM_Crack (consolidated + candidates)"]:::geom
+    G21 --> G22 --> G23
+
+    classDef geom fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+```
+
+---
+
+#### Subárbol G3 — Rama tensional general (`FFMcracking` + `modCriteria`)
+
+##### Paso a paso bloque a bloque (`G3.1` a `G3.3`)
+
+1. **`G3.1` Lectura global de `S11`, `S22`, `S12` y cobertura en material (`F2-T3`)**
+   - **Entra:** tramos `candidates` de `FFM_Crack`, el ODB del estado de referencia, el paso y el frame exactos.
+   - **Se define / calcula:** fija paso, frame y base cartesiana global (guardando y restaurando el visor en `try/finally`), lee `S11`, `S22`, `S12` tramo a tramo con sus abscisas reales y mide la longitud efectiva dentro del material (activando bandera de salida si cruza un borde exterior y rechazando caminos vacíos o que salten huecos).
+   - **Sale:** los arrays globales `(s, S11, S22, S12)` por tramo y la longitud interior real hacia `G3.2`.
+   - **Qué ocurre en detalle:** elimina por completo la dependencia de `CSYS-1` y del estado previo del visor en Abaqus/CAE.
+   - **Paso a paso interno:**
+     1. Fija paso, frame y sistema cartesiano global en un bloque `try/finally`.
+     2. Extrae `S11`, `S22`, `S12` y las abscisas reales de cada segmento (conservando los dos extremos en quiebros).
+     3. Detecta salida por borde exterior y calcula la longitud interior `L_interior`.
+
+2. **`G3.2` Rotación con `numpy` a normal y tangente locales**
+   - **Entra:** `(S11, S22, S12)` y el ángulo $\alpha$ de cada tramo respecto al eje $x$.
+   - **Se define / calcula:** aplica las ecuaciones exactas de transformación plana en `numpy`: $\sigma_{nn} = \sigma_{xx}\sin^2\alpha + \sigma_{yy}\cos^2\alpha - 2\sigma_{xy}\sin\alpha\cos\alpha$ y $\sigma_{nt} = (\sigma_{yy}-\sigma_{xx})\sin\alpha\cos\alpha + \sigma_{xy}(\cos^2\alpha - \sin^2\alpha)$.
+   - **Sale:** el perfil rotado $(\sigma_{nn}(s), \sigma_{nt}(s))$ frente a la longitud de arco $s$ hacia `G3.3`.
+   - **Qué ocurre en detalle:** en un quiebro entre dos tramos con ángulos $\alpha_1 \neq \alpha_2$, el perfil conserva explícitamente las dos normales distintas sin mezclarlas.
+   - **Paso a paso interno:**
+     1. Calcula $\sin\alpha, \cos\alpha$ por segmento a partir de `(p1, p2)`.
+     2. Obtiene $\sigma_{nn}$ y $\sigma_{nt}$ vectorialmente en `numpy`.
+
+3. **`G3.3` Evaluación de `STRESS_CRITERION` (`modCriteria` · `F2-T5`)**
+   - **Entra:** $(\sigma_{nn}(s), \sigma_{nt}(s))$, `sigmac`, `tauc` y `config.STRESS_CRITERION`.
+   - **Se define / calcula:** evalúa la variante seleccionada: `'point'` (mínimo puntual), `'average'` (integral promediada en $[0, l]$) o `'quadratic'` (combinada tensión–cortante minimizando también en el interior de cada tramo al cambiar el signo de $\sigma_{nn}$ y avisando si hay compresión sin contacto).
+   - **Sale:** el factor tensional $t_{SC}(\mathbf{x})$ hacia `G5`.
+   - **Qué ocurre en detalle:** el mismo módulo informa a `'crossing'` si el perfil es `non_decreasing` para activar modo monótono o no monótono.
+   - **Paso a paso interno:**
+     1. Selecciona la función de criterio según `config.STRESS_CRITERION`.
+     2. Valida propiedades activas (`tauc > 0` si `'quadratic'`) y devuelve $t_{SC}$.
+
+##### Diagrama (Subárbol `G3`)
+
+```mermaid
+flowchart TD
+    G31["G3.1 Lectura global S11, S22, S12 y L_interior"]:::stress
+    G32["G3.2 Rotación numpy a σ_nn y σ_nt por tramo"]:::stress
+    G33["G3.3 Evaluación STRESS_CRITERION (modCriteria)"]:::stress
+    G31 --> G32 --> G33
+
+    classDef stress fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+```
+
+---
+
+#### Subárbol G4 — Rama energética general (`FFMcracking` + Abaqus)
+
+##### Paso a paso bloque a bloque (`G4.1` a `G4.4`)
+
+1. **`G4.1` Selección de dominio enriquecido e inserción XFEM (`F2-T1`, `F2-T2`)**
+   - **Entra:** todos los segmentos (`consolidated + candidates`) de `FFM_Crack` y el modelo base.
+   - **Se define / calcula:** comprueba hipótesis lineales al inicio, selecciona únicamente elementos sólidos compatibles del dominio enriquecido, añade MAXPS inalcanzable sólo a sus materiales, dimensiona el boceto con la caja envolvente e inserta todas las grietas/tramos simultáneamente con prefijos únicos registrando las instancias auxiliares.
+   - **Sale:** el modelo agrietado listo para enviar a Abaqus hacia `G4.2`.
+   - **Qué ocurre en detalle:** evita colisiones de nombres en modelos con varias grietas y protege piezas rígidas o no enriquecidas.
+   - **Paso a paso interno:**
+     1. Comprueba paso estático lineal y selecciona dominio sólido configurable.
+     2. Genera las geometrías XFEM con prefijo único y registra las instancias auxiliares para excluirlas de Betti.
+
+2. **`G4.2` Ejecución de Abaqus y verificación de terminación**
+   - **Entra:** el modelo agrietado con nombre de job separado por papel.
+   - **Se define / calcula:** lanza el solver en doble precisión restaurando `os.getcwd()` en `try/finally` y verifica tanto el estado del job como el cierre del `.sta` y el último frame del paso.
+   - **Sale:** el ODB agrietado verificado (abierto en sólo lectura) hacia `G4.3`.
+   - **Qué ocurre en detalle:** impide leer silenciosamente ODBs incompletos o crear `.lck` huérfanos si el análisis se interrumpe.
+   - **Paso a paso interno:**
+     1. Lanza el job con nombre exacto (sin borrar referencias consolidadas por subcadena).
+     2. Comprueba estado, `.sta` y último frame; si falla, lanza error con el nombre del job.
+
+3. **`G4.3` Trabajo recíproco de Betti con signo (`evaluate_RE`)**
+   - **Entra:** desplazamientos `U` y fuerzas `RF`/`NFORC` (en `dataDouble`) de los nodos físicos del contorno identificados por `(instancia, etiqueta)` en ambos estados (excluyendo instancias auxiliares).
+   - **Se define / calcula:** calcula $RE$ con signo (incluyendo toda la interacción elástica si hay varias grietas), aplica la tolerancia relativa $\varepsilon_{RE} T$ (`t_EC = inf` si $|RE| \le \varepsilon_{RE} T$, `NegativeEnergyError` si $RE < -\varepsilon_{RE} T$) y opcionalmente contrasta con `ALLSE`/`ALLAE` si `ENERGY_CHECK = True`.
+   - **Sale:** $RE$ validado hacia `G4.4`.
+   - **Qué ocurre en detalle:** funciona con desplazamientos impuestos, fuerzas concentradas y presiones repartidas en modelos multi-instancia.
+   - **Paso a paso interno:**
+     1. Empareja nodos activos del contorno por `(instancia, etiqueta)` sin contar doble en nodos mixtos.
+     2. Evalúa $RE$ con signo y, si `ENERGY_CHECK`, comprueba la energía de historia.
+
+4. **`G4.4` Energía disipada con espesor real (`evaluate_DE`) y $t_{EC}$**
+   - **Entra:** la longitud interior de `candidates` dentro del material (procedente de `G3.1`), el espesor real $B$ leído de la sección sólida, $G_c$ y $RE$.
+   - **Se define / calcula:** integra $DE = \int_{\Gamma_{\text{nueva, int}}} G_c(s)\,B(s)\,ds$ (excluyendo `consolidated` y extensiones auxiliares al vacío) y calcula $t_{EC} = \sqrt{DE / RE}$.
+   - **Sale:** $t_{EC}(\mathbf{x})$ y `details` hacia `G5`.
+   - **Qué ocurre en detalle:** al tomar la longitud interior de la misma lectura que las tensiones, `evaluate_DE` no necesita volver a muestrear el ODB agrietado y paga exactamente la superficie nueva creada por todas las grietas candidatas.
+   - **Paso a paso interno:**
+     1. Lee el espesor $B$ de la sección sólida del dominio enriquecido (rechaza axisimétricos).
+     2. Calcula $DE$ sobre `candidates` dentro del material y devuelve $t_{EC} = \sqrt{DE/RE}$.
+
+##### Diagrama (Subárbol `G4`)
+
+```mermaid
+flowchart TD
+    G41["G4.1 Dominio sólido e inserción XFEM simultánea"]:::energy
+    G42["G4.2 Job Abaqus (doble precisión) + verificación .sta"]:::energy
+    G43["G4.3 Betti por (instancia, etiqueta) y signo de RE"]:::energy
+    G44["G4.4 DE con espesor B sobre candidates → t_EC"]:::energy
+    G41 --> G42 --> G43 --> G44
+
+    classDef energy fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
 ```
 
 ### 9.2 Decisiones
@@ -376,10 +597,75 @@ Enlaza con el apartado 9 de la [Fase 1](03-fase1-optimizacion.md).
 | Parámetros | Estrategia | Coste orientativo |
 |---|---|---|
 | Longitud y ángulo | Anidada, `'nested'`: para cada ángulo, cruce en longitud; búsqueda escalar exterior sobre el ángulo | Unos 8 análisis con grieta por ángulo para un arco unimodal. Con sección áurea, reducir un arco de 90° a 5° pide 8 ángulos (7 contracciones), y a 1°, 11 (10 contracciones): de 64 a 88 análisis con grieta sin poda (excluye referencia, barrido exterior grueso y mínimos extra) |
-| Longitud, ángulo e inicio | Bayesiana compuesta con filtro de $t_{SC}$, y refinamiento local | 30 a 60 análisis |
+| Longitud, ángulo e inicio *(ampliación futura)* | `'bayesian_composite'` con filtro de $t_{SC}$ y refinamiento local (fuera del núcleo de 2 estrategias de Fase 1) | 30 a 60 análisis |
 | Con varias topologías | Una optimización por topología y comparación | Se multiplica por el número de topologías |
 
 El filtro barato reduce mucho estos números: toda candidata cuyo $t_{SC}$ supere el mejor valor encontrado se descarta sin análisis. Antes de lanzar nada, un mapa de $t_{SC}$ sobre ángulo e inicio ya indica dónde no hay que buscar.
+
+![Optimización con 2 parámetros en Fase 2 ('nested'): filtro gratuito de t_SC y arranque en caliente](figuras/esquema-fase2-nested-optimizacion.png)
+
+#### Árbol y paso a paso de la estrategia anidada `'nested'` (`N1` a `N6`)
+
+1. **`N1` Mapa gratuito de $t_{SC}$ sobre el parámetro exterior**
+   - **Entra:** `CrackFamily` (con el rango exterior de ángulos $\theta$ o posiciones $s$ o primera longitud $l_1$), el ODB sin grieta y `config`.
+   - **Se define / calcula:** genera la malla gruesa exterior y, sin lanzar ninguna grieta en Abaqus, calcula el `StressProfile` y los límites dependientes `[l_min(ext), l_max(ext)]` de cada valor exterior.
+   - **Sale:** los perfiles tensionales gratuitos y la cola inicial de valores exteriores hacia `N2`.
+   - **Qué ocurre en detalle:** permite ordenar primero los ángulos/posiciones más prometedores (menor $t_{SC}$) para obtener pronto un buen valor `t_mejor` que maximice la poda en `N2`.
+
+2. **`N2` Filtro y poda exterior sin Abaqus**
+   - **Entra:** el siguiente valor exterior candidato (`ext_k`), su `StressProfile` y el mejor factor global conocido `t_mejor`.
+   - **Se define / calcula:** si el perfil es no decreciente y ya cumple $t_{SC}(l_{\min}(\text{ext}_k)) \ge t_{\text{mejor}}$ (o, en criterio promediado, si el mínimo global de $t_{SC}$ en ese camino supera $t_{\text{mejor}}$), **descarta ese valor exterior entero sin lanzar Abaqus**; si pasa el filtro y $t_{SC}$ no decrece, recorta además $l_{\max}$ donde $t_{SC}$ alcanza `t_mejor`.
+   - **Sale:** si pasa el filtro, envía `ext_k` y su dominio recortado hacia `N3`; si se poda, pasa directamente al siguiente valor exterior en `N4`.
+   - **Qué ocurre en detalle:** en una búsqueda de ángulo sobre $[-45^\circ, +45^\circ]$, este paso elimina gratuitamente gran parte de los ángulos extremos sin consumir presupuesto.
+
+3. **`N3` Búsqueda interior 1D con `'crossing'` y arranque en caliente**
+   - **Entra:** `ext_k`, su `StressProfile`, `[l_min, l_max]` recortado, la longitud óptima vecina $l^*_{\text{prev}}$ (si existe) y el presupuesto global restante `budget_left`.
+   - **Se define / calcula:** ejecuta la estrategia determinista **`'crossing'`** de la Fase 1 (en modo monótono o no monótono) sobre la longitud interior $l$, usando $l^*_{\text{prev}}$ para orientar el barrido inicial y compartiendo la caché física completa `(referencia, familia, topología, ext_k, l)`. El respaldo interior `'bayesian'` sólo se lanza si su cuota fija cabe en `budget_left`.
+   - **Sale:** el mínimo interior $t_c(\text{ext}_k)$ y su longitud óptima $l^*(\text{ext}_k)$ hacia `N4`.
+   - **Qué ocurre en detalle:** reutiliza exactamente el motor de Fase 1 sin duplicar lógica; al actualizar `t_mejor`, vuelve todavía más exigente la poda en `N2` para los ángulos siguientes.
+
+4. **`N4` Decisor exterior (`ANGLE_TOLERANCE` / `POSITION_TOLERANCE` / presupuesto)**
+   - **Entra:** los valores exteriores ya resueltos `(ext_i, t_c(ext_i))`, la tolerancia exterior (`ANGLE_TOLERANCE` o `POSITION_TOLERANCE`) y `budget_left`.
+   - **Se define / calcula:** comprueba si quedan puntos de la malla gruesa, si el intervalo alrededor del mejor valor exterior ya cumple la tolerancia pedida o si se agotó `MAX_EVALUATIONS`.
+   - **Sale:** si falta refinar y hay presupuesto, pasa a `N5`; si ya cerró o agotó presupuesto, pasa a `N6`.
+   - **Qué ocurre en detalle:** usa una búsqueda exterior robusta de intervalo (malla gruesa + refinamiento acotado) en lugar de parábolas sensibles al ruido interior.
+
+5. **`N5` Selección del siguiente valor exterior candidato**
+   - **Entra:** los mínimos locales detectados en el parámetro exterior y el mejor vecino evaluado.
+   - **Se define / calcula:** propone el siguiente ángulo $\theta$ o posición $s$ para estrechar el intervalo del mejor mínimo exterior (sin repetir puntos ya en caché).
+   - **Sale:** el nuevo `ext_k` de vuelta a `N2`.
+   - **Qué ocurre en detalle:** cada candidato nuevo vuelve a pasar por el filtro gratuito `N2` antes de gastar análisis en `N3`.
+
+6. **`N6` Resultado 2D (`OptimizationResult`) y comparación de topologías**
+   - **Entra:** el historial completo de evaluaciones y el ganador global `(ext*, l*)` según la regla única de selección.
+   - **Se define / calcula:** empaqueta `OptimizationResult` (con `x = (ext*, l*)`, `t_c`, contadores globales, ángulos descartados sin análisis y traza `ffm-trace.json`); si compiten varias topologías (p. ej. 1 grieta vs. 2 simétricas en `F2-T6`), compara sus $t_c$ y selecciona la de menor carga.
+   - **Sale:** el resultado final hacia `exampleN.py` y `modVisualization.py` (mapa o cortes 2D + contorno con tensión normal al tramo).
+   - **Qué ocurre en detalle:** mantiene el mismo formato de salida y trazabilidad que en 1D.
+
+#### Diagrama (Estrategia anidada `'nested'` · `N1`–`N6`)
+
+```mermaid
+flowchart TD
+    N1["N1. Mapa gratuito de t_SC y malla exterior"]:::prep
+    N2{"N2. ¿Pasa el filtro t_SC<br/>(< t_mejor)?"}:::decision
+    N3["N3. Búsqueda interior 1D con 'crossing'<br/>(arranque en caliente + caché física)"]:::work
+    N4{"N4. ¿Cumple tolerancia exterior<br/>o sin presupuesto?"}:::decision
+    N5["N5. Proponer siguiente ángulo / posición"]:::work
+    N6["N6. OptimizationResult 2D<br/>(y comparación entre topologías)"]:::out
+
+    N1 --> N2
+    N2 -->|"sí"| N3
+    N2 -->|"no · podado (0 Abaqus)"| N4
+    N3 --> N4
+    N4 -->|"no · seguir"| N5
+    N5 --> N2
+    N4 -->|"sí · fin"| N6
+
+    classDef prep fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
+    classDef work fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+    classDef decision fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
+    classDef out fill:#f3e8ff,stroke:#9333ea,stroke-width:2px,color:#581c87
+```
 
 Lo que hay que fijar en `'nested'` antes de programarla:
 
@@ -395,28 +681,104 @@ Lo que hay que fijar en `'nested'` antes de programarla:
 
 ## 10. Plan paso a paso
 
+Para seguir las dependencias sin flechas cruzadas, las tareas de la Fase 2 (`F2-T1` a `F2-T13`) se agrupan en **4 etapas (`F2-E1` a `F2-E4`)**, seguidas de su **subárbol de dependencias internas**:
+
+#### Paso a paso por etapas (`F2-E1` a `F2-E4`)
+
+1. **`F2-E1` Base robusta y grieta multi-tramo (`F2-T1`, `F2-T2`, `F2-T3`)**
+   - **Entra:** el núcleo de Fase 1 + F0-T4 y la decisión de diseño sobre `FFM_Crack`.
+   - **Se define / calcula:** endurece el núcleo 2D (`F2-T1`: espesor $B$, cargas aplicadas, validación `.sta`/huella con `*INCLUDE`), adapta `FFM_Crack` y `generate_crack` a segmentos múltiples (`F2-T2` 1/2), implementa la extracción global rotada con `numpy` y longitud en material (`F2-T3`), y cierra `evaluate_DE` + pruebas colineales/curvas (`F2-T2` 2/2).
+   - **Sale:** un núcleo capaz de evaluar cualquier polilínea 2D en cualquier orientación y espesor, base común para `F2-E2` y para las Fases 3 y 4.
+   - **Qué ocurre en detalle:** es el principal cuello de botella técnico de la Fase 2; una vez cerrado, desbloquea en paralelo familias, criterios y múltiples grietas.
+
+2. **`F2-E2` Familias, criterios y múltiples grietas (`F2-T4`, `F2-T5`, `F2-T6`)**
+   - **Entra:** el núcleo multi-tramo de `F2-E1` y `minimize_cc` de la Fase 1.
+   - **Se define / calcula:** crea `modCrackGeometry.py` y la estrategia anidada `'nested'` (`F2-T4`, Mínimo), implementa `modCriteria.py` con `'point'`/`'average'`/`'quadratic'` (`F2-T5`, Objetivo) y valida la competencia entre 1 y 2 grietas simultáneas (`F2-T6`, Objetivo).
+   - **Sale:** todas las capacidades de generalización geométrica, tensional y topológica listas para validarse en `F2-E3`.
+   - **Qué ocurre en detalle:** separa claramente el nivel Mínimo (`F2-T4`) del Objetivo (`F2-T5`, `F2-T6`), de modo que los hitos H4 y H5 avanzan sin bloquearse.
+
+3. **`F2-E3` Validación con modelos `.inp` nuevos, selector GUI y cierre (`F2-T7`, `F2-T13`, `F2-T12`)**
+   - **Entra:** las capacidades de `F2-E2` y el catálogo de casos del apartado 11.
+   - **Se define / calcula:** genera los archivos `.inp` de prueba y ejecuta el catálogo de validación Mínimo (`F2-T7-M`, casos 1–4 con estudio GCI) y Objetivo (`F2-T7-O`, casos 5–10 incluidas placas de PMMA); añade el menú selector interactivo de `.inp` en GUI (`F2-T13`) y actualiza wiki bilingüe, READMEs y `AGENTS.md` (`F2-T12`).
+   - **Sale:** la Fase 2 validada (Hitos H4 y H5) y utilizable desde Abaqus/CAE sobre cualquier `.inp` sin editar código.
+   - **Qué ocurre en detalle:** garantiza que cada caso emite un veredicto explícito con archivos `.inp` reproducibles.
+
+4. **`F2-E4` Ampliaciones opcionales (`F2-T8` a `F2-T11`)**
+   - **Entra:** el núcleo validado de `F2-E1`–`F2-E2` (si hay tiempo y acuerdo con Israel).
+   - **Se define / calcula:** mixticidad energética con `CRKDISP` (`F2-T8`), carga no proporcional/residual (`F2-T9`), interfase 2D (`F2-T10`) y estudio de viabilidad 3D (`F2-T11`).
+   - **Sale:** extensiones acotadas con criterio explícito de entrada y sin retrasar las Fases 3 y 4.
+   - **Qué ocurre en detalle:** son independientes entre sí y se abordan sólo si cumplen sus condiciones previas de la tabla `F2-T8` a `F2-T11`.
+
+#### Árbol principal por etapas (Fase 2)
+
 ```mermaid
-flowchart LR
-    T1["F2-T1<br/>Núcleo robusto"] --> T2a["F2-T2 (1/2)<br/>FFM_Crack y corte XFEM"]
-    T2a --> T3["F2-T3<br/>Tensiones y longitud en material"]
-    T3 --> T2b["F2-T2 (2/2)<br/>evaluate_DE y pruebas"]
-    T3 --> T4["F2-T4<br/>Familias y optimización del ángulo"]
-    T3 --> T5["F2-T5<br/>Criterios intercambiables"]
-    T2b --> T6["F2-T6<br/>Una o dos grietas"]
-    T4 --> T6
-    T4 --> T7M["F2-T7 · Mínimo<br/>Casos 1 a 4"]
-    T4 --> T7O["F2-T7 · Objetivo<br/>Casos 5 a 10"]
-    T5 -.->|"sólo los casos<br/>con otro criterio"| T7O
+flowchart TD
+    E1["F2-E1. Núcleo robusto y grieta multi-tramo<br/>(F2-T1 → F2-T2 / F2-T3)"]:::min
+    E2["F2-E2. Familias 'nested', criterios y 1 vs. 2 grietas<br/>(F2-T4 · F2-T5 · F2-T6)"]:::obj
+    E3["F2-E3. Validación (.inp), selector GUI y docs<br/>(F2-T7-M/O → F2-T13 → F2-T12)"]:::val
+    E4["F2-E4. Ampliaciones opcionales<br/>(F2-T8 · F2-T9 · F2-T10 · F2-T11)"]:::amp
+
+    E1 --> E2 --> E3
+    E2 -.->|"opcional"| E4
+
+    classDef min fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+    classDef obj fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
+    classDef val fill:#f3e8ff,stroke:#9333ea,stroke-width:2px,color:#581c87
+    classDef amp fill:#f1f5f9,stroke:#64748b,stroke-width:2px,color:#334155
+```
+
+#### Subárbol de dependencias internas (`F2-T1` a `F2-T13`)
+
+```mermaid
+flowchart TD
+    subgraph S1["Etapa F2-E1 · Núcleo y multi-tramo (Mínimo)"]
+        T1["F2-T1 Núcleo robusto"]:::min
+        T2a["F2-T2 (1/2) FFM_Crack y corte XFEM"]:::min
+        T3["F2-T3 Tensiones globales y L_interior"]:::min
+        T2b["F2-T2 (2/2) evaluate_DE y pruebas"]:::min
+        T1 --> T2a --> T3 --> T2b
+    end
+
+    subgraph S2["Etapa F2-E2 · Familias, criterios y topologías"]
+        T4["F2-T4 Familias y 'nested' (Mín.)"]:::min
+        T5["F2-T5 Criterios intercambiables (Obj.)"]:::obj
+        T6["F2-T6 Una o dos grietas (Obj.)"]:::obj
+        T4 --> T6
+    end
+
+    subgraph S3["Etapa F2-E3 · Validación, menú GUI y docs"]
+        T7M["F2-T7-M Casos 1–4 y entalla V (Mín.)"]:::min
+        T7O["F2-T7-O Casos 5–10 y PMMA (Obj.)"]:::obj
+        T13["F2-T13 Selector interactivo .inp (Obj.)"]:::obj
+        T12["F2-T12 Documentación y wiki"]:::val
+        T7M --> T12
+        T7O --> T13 --> T12
+    end
+
+    subgraph S4["Etapa F2-E4 · Ampliaciones opcionales"]
+        T8["F2-T8 Mixticidad energía"]:::amp
+        T9["F2-T9 Carga no proporcional"]:::amp
+        T10["F2-T10 Interfase 2D"]:::amp
+        T11["F2-T11 Viabilidad 3D"]:::amp
+        T8 -.-> T10
+    end
+
+    T3 --> T4
+    T3 --> T5
+    T2b --> T6
+    T4 --> T7M
+    T4 --> T7O
+    T5 -.->|"otros criterios"| T7O
     T6 -->|"caso 9"| T7O
-    T5 --> T8["F2-T8<br/>Mixticidad en la energía"]
-    T1 --> T9["F2-T9<br/>Carga no proporcional"]
-    T2b --> T10["F2-T10<br/>Interfase 2D"]
-    T5 -.-> T10
-    T8 -.-> T10
-    T1 --> T11["F2-T11<br/>Viabilidad 3D"]
-    T7M --> T12["F2-T12<br/>Documentación"]
-    T7O --> T13["F2-T13<br/>Selector interactivo .inp"]
-    T13 --> T12
+    T5 --> T8
+    T1 --> T9
+    T2b --> T10
+    T1 --> T11
+
+    classDef min fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
+    classDef obj fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
+    classDef val fill:#f3e8ff,stroke:#9333ea,stroke-width:2px,color:#581c87
+    classDef amp fill:#f1f5f9,stroke:#64748b,stroke-width:2px,color:#334155
 ```
 
 La ejecución de `F2-T2` y `F2-T3` sigue una secuencia acoplada: primero `FFM_Crack` y `generate_crack` (`F2-T2`, parte 1), después la lectura general de tensiones y de longitud dentro del material (`F2-T3`), y por último la reescritura de `evaluate_DE` y las pruebas colineales y geométricas (`F2-T2`, parte 2). Los casos de validación de nivel Mínimo (1 a 4, incluida la entalla en V en modo I) sólo usan el criterio puntual: dependen de F2-T4 y no de F2-T5, y desbloquean su documentación (F2-T12) sin esperar al nivel Objetivo. Las dos grietas de F2-T6 necesitan los tramos y nombres por grieta de F2-T2, la interfaz de familias de F2-T4, y alimentan el caso 9 del nivel Objetivo. La interfase de F2-T10 necesita además el criterio combinado y la tenacidad por modo.
